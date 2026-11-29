@@ -6,3 +6,4 @@
 # A release's files can be replaced in place, and SHA256SUMS comes from the
 # same release, so the action pins SHA256SUMS itself here. Republishing a
 # release means updating its line in a reviewed PR.
+93adf4fb25a26fe25e07bf953af33c0a48c435f2 d056c069e46fb6e80e31f58b1affd9aa641b82ab1ea00a281e93cb1c60427e26
