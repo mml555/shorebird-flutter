@@ -11,6 +11,7 @@ import 'package:flutter_tools/src/base/logger.dart';
 import 'package:flutter_tools/src/base/platform.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/macos/xcode.dart';
+import 'package:flutter_tools/src/shorebird/shorebird_defines.dart';
 
 import '../../src/common.dart';
 import '../../src/fake_process_manager.dart';
@@ -280,6 +281,13 @@ void main() {
         );
         processManager.addCommands(<FakeCommand>[
           FakeCommand(
+            command: <String>[genSnapshotPath, '--help', '--verbose'],
+            stdout: <String>[
+              'Flag settings:',
+              for (final String f in kShorebirdIosSnapshotOrderVmFlags) '$f: (null) (a flag)',
+            ].join('\n'),
+          ),
+          FakeCommand(
             command: <String>[
               genSnapshotPath,
               '--deterministic',
@@ -344,6 +352,78 @@ void main() {
         expect(processManager, hasNoRemainingExpectations);
       },
     );
+
+    testWithoutContext('builds iOS snapshot without the snapshot order flags when SHOREBIRD_SNAPSHOT_ORDER is set but gen_snapshot lacks them', () async {
+      final String genSnapshotPath = artifacts.getArtifactPath(
+        Artifact.genSnapshotArm64,
+        platform: TargetPlatform.ios,
+        mode: BuildMode.profile,
+      );
+      processManager.addCommands(<FakeCommand>[
+        FakeCommand(
+          command: <String>[genSnapshotPath, '--help', '--verbose'],
+          // Knows one of the two flags only.
+          stdout: 'Flag settings:\nprint_ref_order_to: (null) (a flag)\n',
+        ),
+        FakeCommand(
+          command: <String>[
+            genSnapshotPath,
+            '--deterministic',
+            ...kLinkInfoArgs,
+            '--snapshot_kind=app-aot-macho-dylib',
+            '--macho=build/foo/App.framework/App',
+            '--macho-object=build/foo/app.o',
+            '--macho-min-os-version=15.0',
+            '--macho-rpath=@executable_path/Frameworks,@loader_path/Frameworks',
+            '--macho-install-name=@rpath/App.framework/App',
+            'main.dill',
+          ],
+        ),
+        kWhichSysctlCommand,
+        kx64CheckCommand,
+        const FakeCommand(
+          command: <String>[
+            'xcrun',
+            'dsymutil',
+            '-o',
+            'build/foo/App.framework.dSYM',
+            'build/foo/App.framework/App',
+          ],
+        ),
+        const FakeCommand(
+          command: <String>[
+            'xcrun',
+            'strip',
+            '-x',
+            'build/foo/App.framework/App',
+            '-o',
+            'build/foo/App.framework/App',
+          ],
+        ),
+      ]);
+
+      final orderSnapshotter = AOTSnapshotter(
+        fileSystem: fileSystem,
+        logger: logger,
+        xcode: Xcode.test(processManager: processManager),
+        artifacts: artifacts,
+        processManager: processManager,
+        platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
+      );
+      final int genSnapshotExitCode = await orderSnapshotter.build(
+        platform: TargetPlatform.ios,
+        buildMode: BuildMode.profile,
+        mainPath: 'main.dill',
+        outputPath: fileSystem.path.join('build', 'foo'),
+        cpuArch: CpuArch.arm64,
+        sdkRoot: 'path/to/sdk',
+        dartObfuscation: false,
+      );
+
+      expect(genSnapshotExitCode, 0);
+      expect(processManager, hasNoRemainingExpectations);
+      expect(logger.warningText, contains('--print_stack_map_order_to'));
+    });
 
     testWithoutContext('builds iOS snapshot with obfuscate', () async {
       final String outputPath = fileSystem.path.join('build', 'foo');

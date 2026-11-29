@@ -250,9 +250,15 @@ class AndroidAot extends AotElfBase {
     // loading units, so deferred components builds get neither flag. A patch
     // build also writes its own order over the local file; only a release
     // uploads it.
-    // Off unless SHOREBIRD_SNAPSHOT_ORDER is set (shorebirdSnapshotOrderEnabled).
+    // Off unless SHOREBIRD_SNAPSHOT_ORDER is set, and then only if this
+    // gen_snapshot lists the flags (supportsSnapshotOrder).
     if (environment.defines[kDeferredComponents] != 'true' &&
-        shorebirdSnapshotOrderEnabled(environment.platform.environment)) {
+        shorebirdSnapshotOrderEnabled(environment.platform.environment) &&
+        snapshotter.supportsSnapshotOrder(
+          platform: targetPlatform,
+          buildMode: BuildMode.fromCliName(buildModeEnvironment),
+          flagNames: kShorebirdAndroidSnapshotOrderVmFlags,
+        )) {
       final File refOrderFile = environment.projectDir
           .childDirectory('build')
           .childDirectory('android')

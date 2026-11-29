@@ -75,9 +75,10 @@ String? shorebirdReleaseSupplementDir(Map<String, String> environmentDefines) {
 
 /// The environment variable that turns on the snapshot-ordering gen_snapshot
 /// flags (`--print_ref_order_to`, `--base_ref_order`,
-/// `--print_stack_map_order_to`). Off by default: our Dart's gen_snapshot does
-/// not know them yet, so passing them would fail every iOS and Android AOT
-/// build. Set it to `1` or `true` once the Dart in use supports them.
+/// `--print_stack_map_order_to`). Off by default. Set it to `1` or `true` to
+/// ask for them; even then a flag is only passed if the gen_snapshot in use
+/// lists it (see [kShorebirdAndroidSnapshotOrderVmFlags]), because a
+/// gen_snapshot that does not know a flag fails the whole build.
 const kShorebirdSnapshotOrderEnv = 'SHOREBIRD_SNAPSHOT_ORDER';
 
 /// Whether the snapshot-ordering flags are on in [environment].
@@ -85,3 +86,13 @@ bool shorebirdSnapshotOrderEnabled(Map<String, String> environment) {
   final String? value = environment[kShorebirdSnapshotOrderEnv];
   return value == '1' || value == 'true';
 }
+
+/// The gen_snapshot VM flags an Android build needs for snapshot ordering, by
+/// name (no leading dashes), as gen_snapshot lists them in `--help --verbose`.
+const kShorebirdAndroidSnapshotOrderVmFlags = <String>['print_ref_order_to', 'base_ref_order'];
+
+/// The same for an iOS build.
+const kShorebirdIosSnapshotOrderVmFlags = <String>[
+  'print_stack_map_order_to',
+  'print_ref_order_to',
+];
