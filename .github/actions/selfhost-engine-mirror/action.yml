@@ -132,7 +132,10 @@ runs:
         # CADDY_GO_MIN in run_native.sh at selfhost-ref, so it moves with the
         # Caddy pin. A copy here once stayed at 1.26 when the pin needed 1.27.1.
         url="https://raw.githubusercontent.com/mml555/shorebird/$SELFHOST_REF/selfhost/cdn/run_native.sh"
-        script="$(curl -fsSL --retry 3 "$url")"
+        if ! script="$(curl -fsSL --retry 3 --retry-all-errors "$url")"; then
+          echo "::error::Could not read run_native.sh at selfhost-ref $SELFHOST_REF from $url."
+          exit 1
+        fi
         go="$(sed -nE 's/^CADDY_GO_MIN=([0-9]+\.[0-9]+(\.[0-9]+)?)[[:space:]]*$/\1/p' <<< "$script")"
         if ! [[ "$go" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
           echo "::error::run_native.sh at selfhost-ref $SELFHOST_REF names no single CADDY_GO_MIN."
@@ -219,8 +222,18 @@ runs:
         # when its engine is new, and refuse one that maps it elsewhere.
         map="$cdn/experimental_hashes.map"
         if [ -s "$map" ] && [ -n "$(tail -c1 "$map")" ]; then echo >> "$map"; fi
-        while read -r from to _; do
+        dups="$(awk '$1 !~ /^#/ && NF { print $1 }' "$map" | sort | uniq -d)"
+        if [ -n "$dups" ]; then
+          echo "::error::experimental_hashes.map at selfhost-ref maps an engine twice, which Caddy refuses: $dups"
+          exit 1
+        fi
+        # || [ -n "$from" ]: a last line without a newline still counts.
+        while read -r from to _ || [ -n "$from" ]; do
           case "$from" in ''|'#'*) continue ;; esac
+          if ! [[ "$from" =~ ^[0-9a-f]{40}$ && "$to" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Release engine-$ENGINE's experimental_hashes map has a line that is not two 40-hex hashes: $from $to"
+            exit 1
+          fi
           have="$(awk -v k="$from" '$1 == k { print $2 }' "$map")"
           if [ -z "$have" ]; then
             printf '%s %s\n' "$from" "$to" >> "$map"
