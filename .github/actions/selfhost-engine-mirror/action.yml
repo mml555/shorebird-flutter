@@ -97,8 +97,11 @@ runs:
           echo "::error::Engine $engine is self-built, and no engine build exists for $RUNNER_OS/$RUNNER_ARCH."
           exit 1
         fi
+        # The listing names paths with or without a leading ./ (publish_engine.sh
+        # writes them without), so accept either form.
         for f in "dart-sdk-$host.zip" "$host/artifacts.zip"; do
-          if ! grep -qxF "./flutter_infra_release/flutter/$engine/$f" "$rel/overlay-$engine.txt"; then
+          p="flutter_infra_release/flutter/$engine/$f"
+          if ! grep -qxF -e "./$p" -e "$p" "$rel/overlay-$engine.txt"; then
             echo "::error file=bin/internal/engine.version::Engine $engine is self-built and release engine-$engine has no $f. This job needs the engine built for its host."
             exit 1
           fi

@@ -128,8 +128,11 @@ jobs:
             done
             listing="$(gh release download "engine-$engine" -R "$GITHUB_REPOSITORY" -p "overlay-$engine.txt" -O -)"
             sdks=0
+            # Paths come with or without a leading ./ (publish_engine.sh writes
+            # them without), so accept either form.
             for zip in dart-sdk-linux-x64.zip dart-sdk-darwin-arm64.zip; do
-              if grep -qxF "./flutter_infra_release/flutter/$engine/$zip" <<< "$listing"; then
+              p="flutter_infra_release/flutter/$engine/$zip"
+              if grep -qxF -e "./$p" -e "$p" <<< "$listing"; then
                 echo "self-built engine $engine: $zip in release engine-$engine"
                 sdks=$((sdks + 1))
               else
