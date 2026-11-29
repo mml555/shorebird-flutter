@@ -22,7 +22,7 @@ inputs:
     description: >-
       mml555/shorebird commit whose selfhost/cdn runs the mirror. Pinned so a
       change on that repo's main cannot change this repo's CI unseen.
-    default: 7b226c67c46fecdac126b585ba1c33c9c72b0347
+    default: 8b22415c3d7ef03c0c437f4033b346964d0affff
 
 runs:
   using: composite
