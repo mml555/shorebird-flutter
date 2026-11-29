@@ -10,9 +10,9 @@ description: >-
   runner gets https and a throwaway root CA; a self-hosted macOS runner (the
   owner's Mac) gets plain http on 127.0.0.1, with no root CA and no Docker.
   Only the mirror itself (its files, caches and processes) stays inside
-  $RUNNER_TEMP; Gradle, pub-cache and ~/.android still write under $HOME. The
-  mirror's processes also expire on their own after two hours if the job is
-  killed before the stop step runs. The release's overlay may be one tar or
+  $RUNNER_TEMP; Gradle, pub-cache and ~/.android still write under $HOME. On
+  the self-hosted runner, the mirror's processes also expire on their own after
+  two hours if the job is killed before the stop step runs. The release's overlay may be one tar or
   parts.
   A self-hosted job must follow this action with
   ./.github/actions/selfhost-engine-mirror/stop in an `if: always()` step.

@@ -55,24 +55,13 @@ pick_port proxy_port
 
 # This action relies on run_native.sh binding artifact_proxy to loopback and
 # expiring its processes. An older selfhost-ref listens on every interface and
-# never expires, so refuse it.
-grep -q 'BIND_ADDRESS=127.0.0.1' "$cdn/run_native.sh" && grep -q 'MIRROR_TTL' "$cdn/run_native.sh" \
-  || fail "run_native.sh at this selfhost-ref has no BIND_ADDRESS and MIRROR_TTL support; use a selfhost-ref that includes mml555/shorebird#329."
-
-# run_native.sh fixes artifact_proxy's port at 8081. Make it ours. A different
-# run_native.sh (a new selfhost-ref) that already reads PROXY_PORT needs no
-# patch; anything else is refused rather than run on 8081.
+# never expires, so refuse it. Both patterns match code, not comments, and an
+# older selfhost-ref also never reads PROXY_PORT, which this action passes.
 rn="$cdn/run_native.sh"
-if grep -qE '^PROXY_PORT="\$\{PROXY_PORT:-' "$rn"; then
-  :
-elif grep -qxF 'PROXY_PORT=8081' "$rn"; then
-  # shellcheck disable=SC2016 # the ${...} is meant for run_native.sh, not for us
-  sed 's/^PROXY_PORT=8081$/PROXY_PORT="${PROXY_PORT:-8081}"/' "$rn" > "$rn.new"
-  mv "$rn.new" "$rn"
-  chmod +x "$rn"
-else
-  fail "run_native.sh at this selfhost-ref sets PROXY_PORT in a way this action does not know; update start_native.sh."
-fi
+grep -qE '^[[:space:]]*BIND_ADDRESS=127\.0\.0\.1[[:space:]]' "$rn" \
+  && grep -qE '^MIRROR_TTL="\$\{MIRROR_TTL:-' "$rn" \
+  && grep -qE '^PROXY_PORT="\$\{PROXY_PORT:-' "$rn" \
+  || fail "run_native.sh at this selfhost-ref has no BIND_ADDRESS, MIRROR_TTL and PROXY_PORT support; use a selfhost-ref that includes mml555/shorebird#329."
 
 # Caddy's http site is `http://:8080`, every interface. Keep it on loopback and
 # on our port; run_native.sh's own rewrite of that line then no longer applies.
@@ -83,10 +72,15 @@ mv "$cf.new" "$cf"
 # The admin endpoint (localhost:2019) would collide with any other Caddy here.
 grep -qE '^[[:space:]]+admin off$' "$cf" || fail "the Caddyfile does not turn Caddy's admin endpoint off; it would claim port 2019 on this machine."
 
+# 7200 s outlasts the longest job that starts this mirror (timeout-minutes: 90
+# in shorebird_ci.yml). A job allowed longer than 120 minutes needs a longer
+# MIRROR_TTL, or its mirror stops mid-job.
+mirror_ttl=7200
+
 # xcaddy puts a buildenv_* directory in its working directory.
 mkdir -p "$state/caddy-build"
 (cd "$state/caddy-build" \
-  && HTTP_PORT="$http_port" HTTPS_PORT=0 PROXY_PORT="$proxy_port" MIRROR_TTL=7200 \
+  && HTTP_PORT="$http_port" HTTPS_PORT=0 PROXY_PORT="$proxy_port" MIRROR_TTL="$mirror_ttl" \
      "$rn" start --state "$state")
 
 base="http://127.0.0.1:$http_port"
