@@ -84,22 +84,27 @@ gh release download "engine-$engine" -R "$GITHUB_REPOSITORY" -D "$rel" --clobber
 # paths with or without one leading ./ (older ones with), the same way in the
 # tar and the txt; compare without it, and without directory entries, which
 # the txt never lists. Names are vetted first, as install_extra.sh does, so no
-# newline, absolute path or '..' can hide an entry from the comparison or
-# write outside the overlay.
+# absolute path or '..' can write outside the overlay, and no newline can hide
+# an entry (tar -t prints one in a name as a literal \n, which the character
+# set refuses). Entry types and modes are not vetted, unlike the extra tar:
+# this tar is pinned through release_sums and SHA256SUMS.
 txt="$rel/overlay-$engine.txt"
+[ -f "$txt" ] || fail "overlay-$engine.txt is missing."
 listing="$(tar -tf "$rel/$tar_name")" || fail "$tar_name cannot be read."
 [ -n "$listing" ] || fail "$tar_name is empty."
-if grep -qvE '^[A-Za-z0-9._/+@=-]+$' <<< "$listing"; then
-  fail "$tar_name has an entry whose name has unexpected characters."
-fi
+bad="$(grep -vE '^[A-Za-z0-9._/+@=-]+$' <<< "$listing" || true)"
+[ -z "$bad" ] || fail "$tar_name has an entry whose name has unexpected characters: $(head -1 <<< "$bad")"
 # Every entry is vetted, directories too; then only files are compared.
 names="$(awk '{ sub(/^\.\//, ""); sub(/\/$/, "") } $0 != ""' <<< "$listing")"
-if grep -qE '^/|//|(^|/)\.\.?(/|$)' <<< "$names"; then
-  fail "$tar_name has an absolute path or a '.', '..' or empty component."
-fi
+bad="$(grep -E '^/|//|(^|/)\.\.?(/|$)' <<< "$names" || true)"
+[ -z "$bad" ] || fail "$tar_name has an absolute path or a '.', '..' or empty component: $(head -1 <<< "$bad")"
 norm="$(awk '{ sub(/^\.\//, "") } $0 != "" && $0 !~ /\/$/' <<< "$listing")"
+[ -n "$norm" ] || fail "$tar_name holds no files."
 dups="$(sort <<< "$norm" | uniq -d)"
 [ -z "$dups" ] || fail "$tar_name holds the same file twice: $(head -3 <<< "$dups" | tr '\n' ' ')"
+# The macOS runners' disks ignore case, so A/x and a/x would collide there.
+dups="$(tr 'A-Z' 'a-z' <<< "$norm" | sort | uniq -d)"
+[ -z "$dups" ] || fail "$tar_name holds names that differ only in case: $(head -3 <<< "$dups" | tr '\n' ' ')"
 want="$(tr -d '\r' < "$txt" | awk '{ sub(/^\.\//, "") } $0 != ""' | sort)"
 if ! diff <(sort <<< "$norm") <(printf '%s\n' "$want") > "$rel/listing.diff"; then
   echo "Files only in the tar (<) or only in overlay-$engine.txt (>):"
