@@ -180,8 +180,9 @@ jobs:
     #
     # When bin/internal/engine.version names a self-built engine, the
     # self-host engine mirror serves it from a native, plain-http process on
-    # 127.0.0.1 under runner.temp, with no root CA, and the stop step below
-    # removes it. On a stock engine the mirror does nothing.
+    # 127.0.0.1 with its files under runner.temp and no root CA, and the stop
+    # step below removes it (Gradle, pub-cache and ~/.android still write
+    # under $HOME). On a stock engine the mirror does nothing.
     runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "shorebird-flutter-mac"]') || 'macos-latest' }}
     # A hung build would otherwise hold the Mac for the 6-hour default. (Time
     # queued for a runner does not count.)

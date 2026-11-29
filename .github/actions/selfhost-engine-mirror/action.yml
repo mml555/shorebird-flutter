@@ -8,8 +8,12 @@ description: >-
   Linux runners run the mirror under Docker; macOS runners, which have none,
   run it as plain processes (selfhost/cdn/run_native.sh). A GitHub-hosted
   runner gets https and a throwaway root CA; a self-hosted macOS runner (the
-  owner's Mac) gets plain http on 127.0.0.1 and nothing outside its temp
-  directory is touched. The release's overlay may be one tar or parts.
+  owner's Mac) gets plain http on 127.0.0.1, with no root CA and no Docker.
+  Only the mirror itself (its files, caches and processes) stays inside
+  $RUNNER_TEMP; Gradle, pub-cache and ~/.android still write under $HOME. On
+  the self-hosted runner, the mirror's processes also expire on their own after
+  two hours if the job is killed before the stop step runs. The release's overlay may be one tar or
+  parts.
   A self-hosted job must follow this action with
   ./.github/actions/selfhost-engine-mirror/stop in an `if: always()` step.
 
@@ -18,7 +22,7 @@ inputs:
     description: >-
       mml555/shorebird commit whose selfhost/cdn runs the mirror. Pinned so a
       change on that repo's main cannot change this repo's CI unseen.
-    default: 84dc1bb339fc60141f09b3c6b002a4077ed9f037
+    default: 7b226c67c46fecdac126b585ba1c33c9c72b0347
 
 runs:
   using: composite
@@ -44,8 +48,8 @@ runs:
         fi
         # A GitHub-hosted runner is thrown away after the job, so the mirror
         # may trust a throwaway root CA system-wide there. A self-hosted
-        # macOS runner gets the native, plain-http mirror that touches nothing
-        # outside RUNNER_TEMP (start_native.sh). Any other self-hosted runner
+        # macOS runner gets the native, plain-http mirror whose own files stay
+        # in RUNNER_TEMP (start_native.sh). Any other self-hosted runner
         # is refused: Docker there leaves containers and a root CA behind.
         if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] && [ "$RUNNER_OS" != macOS ]; then
           echo "::error::Engine $engine needs the self-host mirror, which on this runner would leave a root CA and Docker containers behind. Run this job on a GitHub-hosted runner or a self-hosted macOS one."
