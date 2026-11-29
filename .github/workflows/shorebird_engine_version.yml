@@ -131,8 +131,8 @@ jobs:
             # Paths come with or without a leading ./ (publish_engine.sh writes
             # them without), so accept either form.
             for zip in dart-sdk-linux-x64.zip dart-sdk-darwin-arm64.zip; do
-              p="flutter_infra_release/flutter/$engine/$zip"
-              if grep -qxF -e "./$p" -e "$p" <<< "$listing"; then
+              sdk_path="flutter_infra_release/flutter/$engine/$zip"
+              if grep -qxF -e "./$sdk_path" -e "$sdk_path" <<< "$listing"; then
                 echo "self-built engine $engine: $zip in release engine-$engine"
                 sdks=$((sdks + 1))
               else
