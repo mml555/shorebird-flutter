@@ -86,9 +86,17 @@ jobs:
             # Self-built: the release must carry the overlay; a host without a
             # Dart SDK in it cannot run bin/flutter, so say which.
             # overlay-<hash>.txt lists overlay-<hash>.tar, so the 600 MB tar
-            # is not fetched here.
+            # is not fetched here. The tar is one asset, or parts
+            # (overlay-<hash>.tar.part-aa, -ab, ... with PARTS.sha256), as
+            # the mirror's fetch_overlay.sh reads it.
             assets="$(gh release view "engine-$engine" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')"
-            for asset in "overlay-$engine.tar" "overlay-$engine.txt" "experimental_hashes-$engine.map" SHA256SUMS; do
+            if ! grep -qxF "overlay-$engine.tar" <<< "$assets"; then
+              if ! grep -qxF "overlay-$engine.tar.part-aa" <<< "$assets" || ! grep -qxF PARTS.sha256 <<< "$assets"; then
+                echo "::error file=$file::Release engine-$engine has no overlay-$engine.tar, and no overlay-$engine.tar.part-aa with PARTS.sha256."
+                exit 1
+              fi
+            fi
+            for asset in "overlay-$engine.txt" "experimental_hashes-$engine.map" SHA256SUMS; do
               if ! grep -qx "$asset" <<< "$assets"; then
                 echo "::error file=$file::Release engine-$engine has no $asset."
                 exit 1
