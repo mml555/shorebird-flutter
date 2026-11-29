@@ -20,6 +20,8 @@ void main() {
   // Contains `//`, which an xcconfig would read as the start of a comment.
   const publicKey = 'MIIBIjANBg//kqhkiG9w0+BAQEFAAOCAQ8A=';
   const releaseVersion = '2.1.0+7';
+  const appId = 'internal-app-id';
+  const releaseSupplementDir = '/tmp/release_supplement';
 
   const buildInfo = BuildInfo(
     BuildMode.release,
@@ -29,6 +31,8 @@ void main() {
     shorebirdPublicKey: publicKey,
     shorebirdReleaseVersion: releaseVersion,
     shorebirdDdMaxBytes: 100000,
+    shorebirdAppId: appId,
+    shorebirdReleaseSupplementDir: releaseSupplementDir,
   );
 
   testWithoutContext('encodeShorebirdPublicKey has no slash and round-trips', () {
@@ -47,6 +51,7 @@ void main() {
     expect(defines[kShorebirdPublicKey], encodeShorebirdPublicKey(publicKey));
     expect(defines[kShorebirdReleaseVersion], releaseVersion);
     expect(defines[kShorebirdDdMaxBytes], '100000');
+    expect(defines[kShorebirdAppId], appId);
   });
 
   testWithoutContext('toEnvironmentConfig includes the Shorebird values', () {
@@ -62,14 +67,17 @@ void main() {
       containsAll(<String>[
         '-Pshorebird-public-key=${encodeShorebirdPublicKey(publicKey)}',
         '-Pshorebird-dd-max-bytes=100000',
+        '-Pshorebird-release-supplement-dir=$releaseSupplementDir',
       ]),
     );
   });
 
-  testWithoutContext('only the aar Gradle config carries the release version', () {
+  testWithoutContext('only the aar Gradle config carries the release version and app ID', () {
     expect(buildInfo.toGradleConfig(), isNot(contains(startsWith('-Pshorebird-release-version'))));
+    expect(buildInfo.toGradleConfig(), isNot(contains(startsWith('-Pshorebird-app-id'))));
     expect(buildInfo.toShorebirdAarGradleConfig(), <String>[
       '-Pshorebird-release-version=$releaseVersion',
+      '-Pshorebird-app-id=$appId',
     ]);
   });
 
@@ -104,8 +112,27 @@ void main() {
       buildDirFor(<String, String>{kShorebirdReleaseVersion: '1.0.0'}).path,
       buildDirFor(<String, String>{kShorebirdReleaseVersion: '1.0.1'}).path,
       buildDirFor(<String, String>{kShorebirdDdMaxBytes: '100000'}).path,
-    }, hasLength(6));
+      buildDirFor(<String, String>{kShorebirdAppId: 'a'}).path,
+      buildDirFor(<String, String>{kShorebirdAppId: 'b'}).path,
+    }, hasLength(8));
   });
+
+  testWithoutContext(
+    'shorebirdReleaseSupplementDir returns null when the define is unset or empty',
+    () {
+      expect(shorebirdReleaseSupplementDir(<String, String>{}), isNull);
+      expect(
+        shorebirdReleaseSupplementDir(<String, String>{kShorebirdReleaseSupplementDir: ''}),
+        isNull,
+      );
+      expect(
+        shorebirdReleaseSupplementDir(<String, String>{
+          kShorebirdReleaseSupplementDir: releaseSupplementDir,
+        }),
+        releaseSupplementDir,
+      );
+    },
+  );
 
   testWithoutContext('shorebirdReleaseVersion returns null when the define is unset or empty', () {
     expect(shorebirdReleaseVersion(<String, String>{}), isNull);
@@ -114,6 +141,12 @@ void main() {
       shorebirdReleaseVersion(<String, String>{kShorebirdReleaseVersion: releaseVersion}),
       releaseVersion,
     );
+  });
+
+  testWithoutContext('shorebirdAppId returns null when the define is unset or empty', () {
+    expect(shorebirdAppId(<String, String>{}), isNull);
+    expect(shorebirdAppId(<String, String>{kShorebirdAppId: ''}), isNull);
+    expect(shorebirdAppId(<String, String>{kShorebirdAppId: appId}), appId);
   });
 
   group('getBuildInfo', () {
@@ -142,6 +175,8 @@ void main() {
         expect(buildInfo.shorebirdPublicKey, publicKey);
         expect(buildInfo.shorebirdReleaseVersion, releaseVersion);
         expect(buildInfo.shorebirdDdMaxBytes, 100000);
+        expect(buildInfo.shorebirdAppId, appId);
+        expect(buildInfo.shorebirdReleaseSupplementDir, releaseSupplementDir);
         // No other variable reaches the native build settings or the defines,
         // including SHOREBIRD_TOKEN.
         for (final value in <String>[
@@ -159,6 +194,8 @@ void main() {
           environment: <String, String>{
             'SHOREBIRD_PUBLIC_KEY': publicKey,
             'SHOREBIRD_RELEASE_VERSION': releaseVersion,
+            'SHOREBIRD_APP_ID': appId,
+            'SHOREBIRD_RELEASE_SUPPLEMENT_DIR': releaseSupplementDir,
             'SHOREBIRD_DD_MAX_BYTES': '100000',
             'SHOREBIRD_TOKEN': 'token',
           },
@@ -172,6 +209,8 @@ void main() {
         final BuildInfo buildInfo = await getBuildInfo();
         expect(buildInfo.shorebirdPublicKey, isNull);
         expect(buildInfo.shorebirdReleaseVersion, isNull);
+        expect(buildInfo.shorebirdAppId, isNull);
+        expect(buildInfo.shorebirdReleaseSupplementDir, isNull);
       },
       overrides: <Type, Generator>{
         FileSystem: () => fileSystem,
@@ -180,6 +219,8 @@ void main() {
           environment: <String, String>{
             'SHOREBIRD_PUBLIC_KEY': '',
             'SHOREBIRD_RELEASE_VERSION': '',
+            'SHOREBIRD_APP_ID': '',
+            'SHOREBIRD_RELEASE_SUPPLEMENT_DIR': '',
           },
         ),
       },

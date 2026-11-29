@@ -49,6 +49,8 @@ class BuildInfo {
     this.shorebirdPublicKey,
     this.shorebirdReleaseVersion,
     this.shorebirdDdMaxBytes,
+    this.shorebirdAppId,
+    this.shorebirdReleaseSupplementDir,
     required this.packageConfigPath,
     this.codeSizeDirectory,
     this.androidGradleDaemon = true,
@@ -100,6 +102,8 @@ class BuildInfo {
       shorebirdPublicKey: shorebirdPublicKey,
       shorebirdReleaseVersion: shorebirdReleaseVersion,
       shorebirdDdMaxBytes: shorebirdDdMaxBytes,
+      shorebirdAppId: shorebirdAppId,
+      shorebirdReleaseSupplementDir: shorebirdReleaseSupplementDir,
       packageConfigPath: packageConfigPath ?? this.packageConfigPath,
       codeSizeDirectory: codeSizeDirectory,
       androidGradleDaemon: androidGradleDaemon,
@@ -211,6 +215,20 @@ class BuildInfo {
   /// Shorebird: the cap on the iOS DD table, read from the
   /// `SHOREBIRD_DD_MAX_BYTES` environment variable. Null means no DD pass.
   final int? shorebirdDdMaxBytes;
+
+  /// Shorebird: the app ID written into the generated shorebird.yaml in place
+  /// of the one the checked-in shorebird.yaml names, read from the
+  /// `SHOREBIRD_APP_ID` environment variable. The shorebird CLI sets it only
+  /// for aar and ios-framework builds, to the app ID of the `--flavor` the
+  /// module was released with: a module has no Gradle product flavors or Xcode
+  /// schemes, so it can't be built with Flutter's `--flavor`.
+  final String? shorebirdAppId;
+
+  /// Shorebird: the release supplement a patch is built against, read from the
+  /// `SHOREBIRD_RELEASE_SUPPLEMENT_DIR` environment variable. The shorebird CLI
+  /// sets it only for Android patch builds, which read the release's object
+  /// order from it.
+  final String? shorebirdReleaseSupplementDir;
 
   /// If provided, an output directory where one or more v8-style heap snapshots
   /// will be written for code size profiling.
@@ -444,6 +462,7 @@ class BuildInfo {
         kShorebirdPublicKey: encodeShorebirdPublicKey(shorebirdPublicKey!),
       kShorebirdReleaseVersion: ?shorebirdReleaseVersion,
       if (shorebirdDdMaxBytes != null) kShorebirdDdMaxBytes: shorebirdDdMaxBytes.toString(),
+      kShorebirdAppId: ?shorebirdAppId,
     };
   }
 
@@ -476,12 +495,13 @@ class BuildInfo {
     };
   }
 
-  /// Shorebird: the Gradle argument that bakes [shorebirdReleaseVersion]. Only
-  /// `flutter build aar` adds it, so an app build (apk, appbundle) never
-  /// reports a module's version even if the environment variable leaks into
-  /// it.
+  /// Shorebird: the Gradle arguments that bake [shorebirdReleaseVersion] and
+  /// [shorebirdAppId]. Only `flutter build aar` adds them, so an app build
+  /// (apk, appbundle) never reports a module's version or app ID even if the
+  /// environment variables leak into it.
   List<String> toShorebirdAarGradleConfig() => <String>[
     if (shorebirdReleaseVersion != null) '-Pshorebird-release-version=$shorebirdReleaseVersion',
+    if (shorebirdAppId != null) '-Pshorebird-app-id=$shorebirdAppId',
   ];
 
   /// Convert this config to a series of project level arguments to be passed
@@ -508,6 +528,8 @@ class BuildInfo {
       if (shorebirdPublicKey != null)
         '-Pshorebird-public-key=${encodeShorebirdPublicKey(shorebirdPublicKey!)}',
       if (shorebirdDdMaxBytes != null) '-Pshorebird-dd-max-bytes=$shorebirdDdMaxBytes',
+      if (shorebirdReleaseSupplementDir != null)
+        '-Pshorebird-release-supplement-dir=$shorebirdReleaseSupplementDir',
       for (final String projectArg in androidProjectArgs) '-P$projectArg',
       if (androidGradleProjectCacheDir != null) '--project-cache-dir=$androidGradleProjectCacheDir',
     ];

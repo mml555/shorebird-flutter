@@ -20,7 +20,7 @@ dependencies:
   args: 2.7.0
   dap_adapters: 1.1.0
   dds: 5.4.0
-  dwds: 27.1.3
+  dwds: 27.2.1
   code_builder: 4.12.0
   collection: 1.19.1
   completion: 1.0.2
@@ -149,4 +149,4 @@ dartdoc:
   # Exclude this package from the hosted API docs.
   nodoc: true
 
-# PUBSPEC CHECKSUM: ooi6es
+# PUBSPEC CHECKSUM: nt37d1

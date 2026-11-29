@@ -14,27 +14,6 @@ import 'package:flutter_tools/src/macos/xcode.dart';
 import '../../src/common.dart';
 import '../../src/fake_process_manager.dart';
 
-const kDefaultClang = <String>[
-  '-miphoneos-version-min=15.0',
-  '-isysroot',
-  'path/to/sdk',
-  '-dynamiclib',
-  '-Xlinker',
-  '-rpath',
-  '-Xlinker',
-  '@executable_path/Frameworks',
-  '-Xlinker',
-  '-rpath',
-  '-Xlinker',
-  '@loader_path/Frameworks',
-  '-fapplication-extension',
-  '-install_name',
-  '@rpath/App.framework/App',
-  '-o',
-  'build/foo/App.framework/App',
-  'build/foo/snapshot_assembly.o',
-];
-
 // Shorebird link info arguments added for iOS/macOS builds.
 // These correspond to the dumpLinkInfoArgs in AOTSnapshotter.build().
 const kLinkInfoArgs = <String>[
@@ -44,7 +23,17 @@ const kLinkInfoArgs = <String>[
   '--print_field_table_link_info_to=build/App.ft.link',
   '--print_dispatch_table_link_debug_info_to=build/App.dispatch_table.json',
   '--print_dispatch_table_link_info_to=build/App.dt.link',
+  '--print_stack_map_order_to=build/App.sm.link',
+  '--print_ref_order_to=build/App.ref.link',
 ];
+
+// macOS writes no stack map or ref order (iOS only).
+final List<String> kMacOSLinkInfoArgs = kLinkInfoArgs
+    .where(
+      (String arg) =>
+          !arg.startsWith('--print_stack_map_order_to=') && !arg.startsWith('--print_ref_order_to='),
+    )
+    .toList();
 
 const _kFakeDwarf = 'fake-macho-dsym';
 
@@ -598,7 +587,7 @@ void main() {
           command: <String>[
             genSnapshotPath,
             '--deterministic',
-            ...kLinkInfoArgs,
+            ...kMacOSLinkInfoArgs,
             '--snapshot_kind=app-aot-macho-dylib',
             '--macho=build/foo/App.framework/App',
             '--macho-object=build/foo/app.o',

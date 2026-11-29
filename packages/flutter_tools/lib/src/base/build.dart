@@ -224,6 +224,15 @@ class AOTSnapshotter {
       '--print_field_table_link_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.ft.link')}',
       '--print_dispatch_table_link_debug_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.dispatch_table.json')}',
       '--print_dispatch_table_link_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.dt.link')}',
+      // A patch built against this release lays its stack maps (App.sm.link)
+      // and its snapshot objects (App.ref.link) out in this release's order,
+      // so what it shares with the release stays byte-identical. iOS only:
+      // macOS patches aren't linked, and its per-arch builds would race on
+      // the one file.
+      if (platform == TargetPlatform.ios) ...<String>[
+        '--print_stack_map_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.sm.link')}',
+        '--print_ref_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.ref.link')}',
+      ],
     ];
 
     final genSnapshotArgs = <String>[
@@ -254,8 +263,8 @@ class AOTSnapshotter {
           shouldStrip = false;
           continue;
         }
-        // Stripping in gen_snapshot drops the DWARF before it reaches the
-        // assembly, leaving dsymutil nothing to build a dSYM from. The shipped
+        // Stripping in gen_snapshot drops the DWARF from the Mach-O it writes,
+        // leaving dsymutil nothing to build a dSYM from. The shipped
         // binary is still stripped, after the dSYM is extracted.
         if (option == '--strip' && targetingApplePlatform && shouldSplitDebugInfo) {
           _logger.printTrace(
@@ -340,9 +349,9 @@ class AOTSnapshotter {
       if (shouldSplitDebugInfo) ...<String>[
         '--dwarf-stack-traces',
         '--resolve-dwarf-paths',
-        // Alongside an assembly snapshot this writes an ELF with no build ID,
-        // which symbol servers skip (dartbug.com/43274). Apple takes the
-        // companion from dsymutil in _buildFramework instead.
+        // On Apple platforms this writes an ELF with no build ID, which symbol
+        // servers skip (dartbug.com/43274). Apple takes the companion from
+        // dsymutil after gen_snapshot instead.
         if (!targetingApplePlatform)
           '--save-debugging-info=${_fileSystem.path.join(splitDebugInfo!, debugFilename)}',
       ],
