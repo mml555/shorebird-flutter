@@ -8,10 +8,10 @@ import '../artifacts.dart';
 import '../build_info.dart';
 import '../darwin/darwin.dart';
 import '../macos/xcode.dart';
+import '../shorebird/shorebird_defines.dart';
 import 'file_system.dart';
 import 'logger.dart';
 import 'platform.dart';
-import '../shorebird/shorebird_defines.dart';
 import 'process.dart';
 
 /// A snapshot build configuration.
