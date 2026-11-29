@@ -220,6 +220,7 @@ class AndroidAot extends AotElfBase {
       logger: environment.logger,
       processManager: environment.processManager,
       artifacts: environment.artifacts,
+      platform: environment.platform,
     );
     final Directory output = environment.buildDir.childDirectory(_androidAbiName);
     final String? buildModeEnvironment = environment.defines[kBuildMode];
@@ -249,7 +250,9 @@ class AndroidAot extends AotElfBase {
     // loading units, so deferred components builds get neither flag. A patch
     // build also writes its own order over the local file; only a release
     // uploads it.
-    if (environment.defines[kDeferredComponents] != 'true') {
+    // Off unless SHOREBIRD_SNAPSHOT_ORDER is set (shorebirdSnapshotOrderEnabled).
+    if (environment.defines[kDeferredComponents] != 'true' &&
+        shorebirdSnapshotOrderEnabled(environment.platform.environment)) {
       final File refOrderFile = environment.projectDir
           .childDirectory('build')
           .childDirectory('android')

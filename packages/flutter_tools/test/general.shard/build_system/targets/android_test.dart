@@ -8,6 +8,7 @@ import 'package:flutter_tools/src/artifacts.dart';
 import 'package:flutter_tools/src/base/deferred_component.dart';
 import 'package:flutter_tools/src/base/file_system.dart';
 import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/base/platform.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/build_system/build_system.dart';
 import 'package:flutter_tools/src/build_system/depfile.dart';
@@ -186,7 +187,6 @@ void main() {
             mode: BuildMode.release,
           ),
           '--deterministic',
-          refOrderFlag(environment),
           '--snapshot_kind=app-aot-elf',
           '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
           environment.buildDir.childFile('app.dill').path,
@@ -202,6 +202,47 @@ void main() {
 
     expect(processManager, hasNoRemainingExpectations);
   });
+
+  testWithoutContext(
+    'AndroidAot passes --print_ref_order_to when SHOREBIRD_SNAPSHOT_ORDER is set',
+    () async {
+      processManager = FakeProcessManager.empty();
+      final environment = Environment.test(
+        fileSystem.currentDirectory,
+        outputDir: fileSystem.directory('out')..createSync(),
+        defines: <String, String>{kBuildMode: 'release'},
+        artifacts: artifacts,
+        processManager: processManager,
+        fileSystem: fileSystem,
+        logger: logger,
+        platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
+      );
+      processManager.addCommand(
+        FakeCommand(
+          command: <String>[
+            artifacts.getArtifactPath(
+              Artifact.genSnapshot,
+              platform: TargetPlatform.android_arm64,
+              mode: BuildMode.release,
+            ),
+            '--deterministic',
+            refOrderFlag(environment),
+            '--snapshot_kind=app-aot-elf',
+            '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
+            environment.buildDir.childFile('app.dill').path,
+          ],
+        ),
+      );
+      environment.buildDir.createSync(recursive: true);
+      environment.buildDir.childFile('app.dill').createSync();
+      environment.buildDir.childFile('native_assets.json').createSync();
+      const androidAot = AndroidAot(TargetPlatform.android_arm64, BuildMode.release);
+
+      await androidAot.build(environment);
+
+      expect(processManager, hasNoRemainingExpectations);
+    },
+  );
 
   testWithoutContext(
     'AndroidAot builds a patch in the release order from the release supplement',
@@ -221,6 +262,7 @@ void main() {
         processManager: processManager,
         fileSystem: fileSystem,
         logger: logger,
+        platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
       );
       processManager.addCommand(
         FakeCommand(
@@ -282,7 +324,6 @@ void main() {
               mode: BuildMode.release,
             ),
             '--deterministic',
-            refOrderFlag(environment),
             '--snapshot_kind=app-aot-elf',
             '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
             environment.buildDir.childFile('app.dill').path,
@@ -360,7 +401,6 @@ void main() {
             mode: BuildMode.release,
           ),
           '--deterministic',
-          refOrderFlag(environment),
           '--write-v8-snapshot-profile-to=code_size_1/snapshot.arm64-v8a.json',
           '--trace-precompiler-to=code_size_1/trace.arm64-v8a.json',
           '--snapshot_kind=app-aot-elf',
@@ -406,7 +446,6 @@ void main() {
           'foo',
           'bar',
           'baz=2',
-          refOrderFlag(environment),
           '--snapshot_kind=app-aot-elf',
           '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
           environment.buildDir.childFile('app.dill').path,
@@ -449,7 +488,6 @@ void main() {
             'foo',
             '--strip',
             'bar',
-            refOrderFlag(environment),
             '--snapshot_kind=app-aot-elf',
             '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
             environment.buildDir.childFile('app.dill').path,

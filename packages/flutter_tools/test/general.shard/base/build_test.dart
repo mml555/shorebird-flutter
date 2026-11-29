@@ -9,6 +9,7 @@ import 'package:flutter_tools/src/base/file_system.dart';
 import 'package:flutter_tools/src/base/io.dart';
 import 'package:flutter_tools/src/base/logger.dart';
 import 'package:flutter_tools/src/build_info.dart';
+import 'package:flutter_tools/src/base/platform.dart';
 import 'package:flutter_tools/src/macos/xcode.dart';
 
 import '../../src/common.dart';
@@ -23,17 +24,13 @@ const kLinkInfoArgs = <String>[
   '--print_field_table_link_info_to=build/App.ft.link',
   '--print_dispatch_table_link_debug_info_to=build/App.dispatch_table.json',
   '--print_dispatch_table_link_info_to=build/App.dt.link',
+];
+
+// Added for iOS only, and only with SHOREBIRD_SNAPSHOT_ORDER set.
+const kSnapshotOrderArgs = <String>[
   '--print_stack_map_order_to=build/App.sm.link',
   '--print_ref_order_to=build/App.ref.link',
 ];
-
-// macOS writes no stack map or ref order (iOS only).
-final List<String> kMacOSLinkInfoArgs = kLinkInfoArgs
-    .where(
-      (String arg) =>
-          !arg.startsWith('--print_stack_map_order_to=') && !arg.startsWith('--print_ref_order_to='),
-    )
-    .toList();
 
 const _kFakeDwarf = 'fake-macho-dsym';
 
@@ -155,6 +152,7 @@ void main() {
         xcode: Xcode.test(processManager: processManager),
         artifacts: artifacts,
         processManager: processManager,
+        platform: FakePlatform(),
       );
     });
 
@@ -269,6 +267,83 @@ void main() {
       expect(fileSystem.file(debugPath).readAsStringSync(), _kFakeDwarf);
       expect(processManager, hasNoRemainingExpectations);
     });
+
+    testWithoutContext(
+      'builds iOS snapshot with the snapshot order flags when SHOREBIRD_SNAPSHOT_ORDER is set',
+      () async {
+        final String outputPath = fileSystem.path.join('build', 'foo');
+        final String debugPath = fileSystem.path.join('foo', 'app.ios-arm64.symbols');
+        final String genSnapshotPath = artifacts.getArtifactPath(
+          Artifact.genSnapshotArm64,
+          platform: TargetPlatform.ios,
+          mode: BuildMode.profile,
+        );
+        processManager.addCommands(<FakeCommand>[
+          FakeCommand(
+            command: <String>[
+              genSnapshotPath,
+              '--deterministic',
+              ...kLinkInfoArgs,
+              ...kSnapshotOrderArgs,
+              '--snapshot_kind=app-aot-macho-dylib',
+              '--macho=build/foo/App.framework/App',
+              '--macho-object=build/foo/app.o',
+              '--macho-min-os-version=15.0',
+              '--macho-rpath=@executable_path/Frameworks,@loader_path/Frameworks',
+              '--macho-install-name=@rpath/App.framework/App',
+              '--dwarf-stack-traces',
+              '--resolve-dwarf-paths',
+              'main.dill',
+            ],
+          ),
+          kWhichSysctlCommand,
+          kx64CheckCommand,
+          FakeCommand(
+            command: const <String>[
+              'xcrun',
+              'dsymutil',
+              '-o',
+              'build/foo/App.framework.dSYM',
+              'build/foo/App.framework/App',
+            ],
+            onRun: (_) => _writeFakeDwarf(fileSystem, 'build/foo/App.framework.dSYM'),
+          ),
+          const FakeCommand(
+            command: <String>[
+              'xcrun',
+              'strip',
+              '-x',
+              'build/foo/App.framework/App',
+              '-o',
+              'build/foo/App.framework/App',
+            ],
+          ),
+        ]);
+
+        final orderSnapshotter = AOTSnapshotter(
+          fileSystem: fileSystem,
+          logger: logger,
+          xcode: Xcode.test(processManager: processManager),
+          artifacts: artifacts,
+          processManager: processManager,
+          platform: FakePlatform(environment: <String, String>{'SHOREBIRD_SNAPSHOT_ORDER': '1'}),
+        );
+        final int genSnapshotExitCode = await orderSnapshotter.build(
+          platform: TargetPlatform.ios,
+          buildMode: BuildMode.profile,
+          mainPath: 'main.dill',
+          outputPath: outputPath,
+          cpuArch: CpuArch.arm64,
+          sdkRoot: 'path/to/sdk',
+          splitDebugInfo: 'foo',
+          dartObfuscation: false,
+        );
+
+        expect(genSnapshotExitCode, 0);
+        expect(fileSystem.file(debugPath).readAsStringSync(), _kFakeDwarf);
+        expect(processManager, hasNoRemainingExpectations);
+      },
+    );
 
     testWithoutContext('builds iOS snapshot with obfuscate', () async {
       final String outputPath = fileSystem.path.join('build', 'foo');
@@ -587,7 +662,7 @@ void main() {
           command: <String>[
             genSnapshotPath,
             '--deterministic',
-            ...kMacOSLinkInfoArgs,
+            ...kLinkInfoArgs,
             '--snapshot_kind=app-aot-macho-dylib',
             '--macho=build/foo/App.framework/App',
             '--macho-object=build/foo/app.o',

@@ -11,6 +11,7 @@ import '../macos/xcode.dart';
 import 'file_system.dart';
 import 'logger.dart';
 import 'platform.dart';
+import '../shorebird/shorebird_defines.dart';
 import 'process.dart';
 
 /// A snapshot build configuration.
@@ -229,7 +230,10 @@ class AOTSnapshotter {
       // so what it shares with the release stays byte-identical. iOS only:
       // macOS patches aren't linked, and its per-arch builds would race on
       // the one file.
-      if (platform == TargetPlatform.ios) ...<String>[
+      // Off unless SHOREBIRD_SNAPSHOT_ORDER is set (see
+      // shorebirdSnapshotOrderEnabled).
+      if (platform == TargetPlatform.ios &&
+          shorebirdSnapshotOrderEnabled(_platform.environment)) ...<String>[
         '--print_stack_map_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.sm.link')}',
         '--print_ref_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.ref.link')}',
       ],
