@@ -6,7 +6,9 @@
 # <release-dir> already holds SHA256SUMS, checked against this repository's pin
 # (release_sums). On success it also holds overlay-<engine>.tar,
 # experimental_hashes-<engine>.map and engine_stamp-<engine>.json, all checked
-# against that SHA256SUMS. Needs GH_TOKEN and GITHUB_REPOSITORY.
+# against that SHA256SUMS, and the tar's entries match overlay-<engine>.txt
+# (also in <release-dir>, also in SHA256SUMS). Needs GH_TOKEN and
+# GITHUB_REPOSITORY.
 #
 # A release carries the overlay tar in one of two shapes:
 #   * one asset, overlay-<engine>.tar (older engines);
@@ -76,3 +78,33 @@ gh release download "engine-$engine" -R "$GITHUB_REPOSITORY" -D "$rel" --clobber
 # The tar's digest here is the joined file's, whichever shape it was released in.
 (cd "$rel" && shasum -a 256 -c SHA256SUMS) \
   || fail "the downloaded files (or the joined parts) do not match SHA256SUMS."
+
+# The listing is what the action's host checks read, so the tar must hold
+# exactly the files it names: nothing missing, nothing extra. Releases write
+# paths with or without one leading ./ (older ones with), the same way in the
+# tar and the txt; compare without it, and without directory entries, which
+# the txt never lists. Names are vetted first, as install_extra.sh does, so no
+# newline, absolute path or '..' can hide an entry from the comparison or
+# write outside the overlay.
+txt="$rel/overlay-$engine.txt"
+listing="$(tar -tf "$rel/$tar_name")" || fail "$tar_name cannot be read."
+[ -n "$listing" ] || fail "$tar_name is empty."
+if grep -qvE '^[A-Za-z0-9._/+@=-]+$' <<< "$listing"; then
+  fail "$tar_name has an entry whose name has unexpected characters."
+fi
+# Every entry is vetted, directories too; then only files are compared.
+names="$(awk '{ sub(/^\.\//, ""); sub(/\/$/, "") } $0 != ""' <<< "$listing")"
+if grep -qE '^/|//|(^|/)\.\.?(/|$)' <<< "$names"; then
+  fail "$tar_name has an absolute path or a '.', '..' or empty component."
+fi
+norm="$(awk '{ sub(/^\.\//, "") } $0 != "" && $0 !~ /\/$/' <<< "$listing")"
+dups="$(sort <<< "$norm" | uniq -d)"
+[ -z "$dups" ] || fail "$tar_name holds the same file twice: $(head -3 <<< "$dups" | tr '\n' ' ')"
+want="$(tr -d '\r' < "$txt" | awk '{ sub(/^\.\//, "") } $0 != ""' | sort)"
+if ! diff <(sort <<< "$norm") <(printf '%s\n' "$want") > "$rel/listing.diff"; then
+  echo "Files only in the tar (<) or only in overlay-$engine.txt (>):"
+  head -20 "$rel/listing.diff"
+  fail "$tar_name does not match its listing overlay-$engine.txt."
+fi
+rm -f "$rel/listing.diff"
+echo "$tar_name holds the $(grep -c '' <<< "$norm") files overlay-$engine.txt lists."
