@@ -97,8 +97,11 @@ runs:
           echo "::error::Engine $engine is self-built, and no engine build exists for $RUNNER_OS/$RUNNER_ARCH."
           exit 1
         fi
+        # The listing names paths with or without a leading ./ (publish_engine.sh
+        # writes them without), so accept either form.
         for f in "dart-sdk-$host.zip" "$host/artifacts.zip"; do
-          if ! grep -qxF "./flutter_infra_release/flutter/$engine/$f" "$rel/overlay-$engine.txt"; then
+          p="flutter_infra_release/flutter/$engine/$f"
+          if ! grep -qxF -e "./$p" -e "$p" "$rel/overlay-$engine.txt"; then
             echo "::error file=bin/internal/engine.version::Engine $engine is self-built and release engine-$engine has no $f. This job needs the engine built for its host."
             exit 1
           fi
@@ -125,10 +128,20 @@ runs:
           echo "::error::selfhost-ref must be a full 40-hex commit sha, not '$SELFHOST_REF'; the Caddy cache is keyed on it."
           exit 1
         fi
-        # The one place the Go version is named: setup-go and the cache key
-        # both read it. Caddy v2.11 needs Go 1.26 (its go.mod), so move it
-        # with the Caddy pin in run_native.sh.
-        echo "go=1.26" >> "$GITHUB_OUTPUT"
+        # setup-go and the cache key both read the Go version, taken from
+        # CADDY_GO_MIN in run_native.sh at selfhost-ref, so it moves with the
+        # Caddy pin. A copy here once stayed at 1.26 when the pin needed 1.27.1.
+        url="https://raw.githubusercontent.com/mml555/shorebird/$SELFHOST_REF/selfhost/cdn/run_native.sh"
+        if ! script="$(curl -fsSL --retry 3 --retry-all-errors "$url")"; then
+          echo "::error::Could not read run_native.sh at selfhost-ref $SELFHOST_REF from $url."
+          exit 1
+        fi
+        go="$(sed -nE 's/^CADDY_GO_MIN=([0-9]+\.[0-9]+(\.[0-9]+)?)[[:space:]]*$/\1/p' <<< "$script")"
+        if ! [[ "$go" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+          echo "::error::run_native.sh at selfhost-ref $SELFHOST_REF names no single CADDY_GO_MIN."
+          exit 1
+        fi
+        echo "go=$go" >> "$GITHUB_OUTPUT"
 
     - name: 🗄️ Restore the cached Caddy
       id: caddy-cache
@@ -203,7 +216,32 @@ runs:
         fi
         # The mirror's processes outlive this step; keep the token out of them.
         unset GH_TOKEN
-        cat "$rel/experimental_hashes-$ENGINE.map" >> "$cdn/experimental_hashes.map"
+        # The map at selfhost-ref may already name this engine (a promoted
+        # cell does), and Caddy refuses a map with a duplicate key: it then
+        # restarts in a loop and the mirror never answers. So add a line only
+        # when its engine is new, and refuse one that maps it elsewhere.
+        map="$cdn/experimental_hashes.map"
+        if [ -s "$map" ] && [ -n "$(tail -c1 "$map")" ]; then echo >> "$map"; fi
+        dups="$(awk '$1 !~ /^#/ && NF { print $1 }' "$map" | sort | uniq -d)"
+        if [ -n "$dups" ]; then
+          echo "::error::experimental_hashes.map at selfhost-ref maps an engine twice, which Caddy refuses: $dups"
+          exit 1
+        fi
+        # || [ -n "$from" ]: a last line without a newline still counts.
+        while read -r from to _ || [ -n "$from" ]; do
+          case "$from" in ''|'#'*) continue ;; esac
+          if ! [[ "$from" =~ ^[0-9a-f]{40}$ && "$to" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Release engine-$ENGINE's experimental_hashes map has a line that is not two 40-hex hashes: $from $to"
+            exit 1
+          fi
+          have="$(awk -v k="$from" '$1 == k { print $2 }' "$map")"
+          if [ -z "$have" ]; then
+            printf '%s %s\n' "$from" "$to" >> "$map"
+          elif [ "$have" != "$to" ]; then
+            echo "::error::experimental_hashes.map at selfhost-ref maps $from to $have, but release engine-$ENGINE maps it to $to."
+            exit 1
+          fi
+        done < "$rel/experimental_hashes-$ENGINE.map"
 
         if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
           "$ACTION_PATH/start_native.sh" "$cdn" "$RUNNER_TEMP/cdn-native"
@@ -230,6 +268,14 @@ runs:
         fi
 
         stamp="https://localhost:8443/flutter_infra_release/flutter/$ENGINE/engine_stamp.json"
-        curl -fsS --retry 30 --retry-all-errors --retry-delay 2 "$stamp"
+        if ! curl -fsS --retry 30 --retry-all-errors --retry-delay 2 "$stamp"; then
+          echo "::error::The mirror did not serve $stamp. Its Caddy log:"
+          if [ "$RUNNER_OS" = Linux ]; then
+            docker compose -f "$cdn/docker-compose.cdn.yaml" -f "$cdn/docker-compose.cdn.tlslocal.yaml" logs --no-color --tail 60 cdn-cache || true
+          else
+            tail -60 "$RUNNER_TEMP/cdn-native/caddy.log" || true
+          fi
+          exit 1
+        fi
         echo
         echo "FLUTTER_STORAGE_BASE_URL=https://localhost:8443" >> "$GITHUB_ENV"
