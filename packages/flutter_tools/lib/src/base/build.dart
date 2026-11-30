@@ -235,9 +235,10 @@ class AOTSnapshotter {
   final GenSnapshot _genSnapshot;
 
   /// Shorebird: whether the snapshot-ordering flags in [flagNames] can be
-  /// passed to the gen_snapshot for [platform] and [buildMode]. Warns once if
-  /// they were asked for (SHOREBIRD_SNAPSHOT_ORDER) but this gen_snapshot does
-  /// not list them, so the build goes ahead without them.
+  /// passed to the gen_snapshot for [platform] and [buildMode]. Warns, once per
+  /// call (so once per ABI or architecture), if they were asked for
+  /// (SHOREBIRD_SNAPSHOT_ORDER) but this gen_snapshot does not list them, so
+  /// the build goes ahead without them.
   bool supportsSnapshotOrder({
     required TargetPlatform platform,
     required BuildMode buildMode,

@@ -14,7 +14,7 @@ vars = {
   'flutter_git': 'https://flutter.googlesource.com',
   'skia_git': 'https://skia.googlesource.com',
   'llvm_git': 'https://llvm.googlesource.com',
-  # SELFHOST: the Dart fork pin. Upstream's 46cf7ad is in shorebirdtech/dart-sdk,
+  # SELFHOST: the Dart fork pin. Upstream's (e4f65b2 for 3.50.1) is in shorebirdtech/dart-sdk,
   # which is private; selfhost/dart-3.14 in mml555/dart-sdk-shorebird-lineage is
   # public. Upstream's 3.50 engine calls APIs only upstream's fork has, which
   # this branch reverts or gates: see the selfhost rebase report (rebase_on_upstream.md) for the list.

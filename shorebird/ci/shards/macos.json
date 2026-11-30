@@ -89,7 +89,7 @@
         "type": "builder",
         "builds": ["mac_ios_engine/ci/ios_release"],
         "gn_args": {
-          "add": ["--dart-dynamic-modules", "--gn-arg=shorebird_route_b=true"],
+          "add": ["--dart-dynamic-modules", "--gn-args=shorebird_route_b=true"],
           "why": "Route B: the iOS release engine carries Dart's interpreter (--dart-dynamic-modules) and starts the updater (shorebird_route_b). Not --no-enable-unittests, which tools/gn turns into dart_dynamic_modules=false. shorebird_include_mixed_mode is not declared in this tree (it belonged to upstream's private Dart), so it is left out."
         }
       },
