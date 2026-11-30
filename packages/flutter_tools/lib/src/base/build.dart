@@ -8,6 +8,7 @@ import '../artifacts.dart';
 import '../build_info.dart';
 import '../darwin/darwin.dart';
 import '../macos/xcode.dart';
+import '../shorebird/shorebird_defines.dart';
 import 'file_system.dart';
 import 'logger.dart';
 import 'platform.dart';
@@ -125,6 +126,66 @@ class GenSnapshot {
 
   final FileSystem _fileSystem;
 
+  // iOS and macOS have separate gen_snapshot binaries for each target
+  // architecture (iOS: armv7, arm64; macOS: x86_64, arm64). Select the right
+  // one for the target architecture in question.
+  String _snapshotterPathFor(SnapshotType snapshotType, CpuArch? cpuArch) {
+    final Artifact genSnapshotArtifact;
+    if (snapshotType.platform.os case .ios || .macos) {
+      genSnapshotArtifact = cpuArch == CpuArch.arm64
+          ? Artifact.genSnapshotArm64
+          : Artifact.genSnapshotX64;
+    } else {
+      genSnapshotArtifact = Artifact.genSnapshot;
+    }
+    return getSnapshotterPath(snapshotType, genSnapshotArtifact);
+  }
+
+  // Shorebird: gen_snapshot's `--help --verbose` output by gen_snapshot path;
+  // null where it could not be read. One build asks about several flags.
+  final _vmFlagListings = <String, String?>{};
+
+  /// Shorebird: whether the gen_snapshot for [snapshotType] (and [cpuArch], on
+  /// Apple platforms) lists every VM flag in [flagNames] (names without
+  /// leading dashes).
+  ///
+  /// gen_snapshot rejects a flag it does not know and exits, which fails the
+  /// build, so a flag a given gen_snapshot may lack is only passed after this
+  /// says it is there. Reads `--help --verbose`, which prints every VM flag as
+  /// `name: value (comment)`. False if gen_snapshot can't be run or lists no
+  /// flags: an unreadable gen_snapshot gets no optional flags, not a broken
+  /// build.
+  bool knowsVmFlags({
+    required SnapshotType snapshotType,
+    CpuArch? cpuArch,
+    required Iterable<String> flagNames,
+  }) {
+    final String path = _snapshotterPathFor(snapshotType, cpuArch);
+    final String? listing = _vmFlagListings.putIfAbsent(path, () => _probeVmFlagListing(path));
+    if (listing == null) {
+      return false;
+    }
+    final listed = <String>{
+      for (final RegExpMatch match in RegExp(
+        r'^([A-Za-z0-9_]+): ',
+        multiLine: true,
+      ).allMatches(listing))
+        match.group(1)!,
+    };
+    return flagNames.every(listed.contains);
+  }
+
+  String? _probeVmFlagListing(String binary) {
+    try {
+      final RunResult result = _processUtils.runSync(<String>[binary, '--help', '--verbose']);
+      // The usage text goes to stderr and the flag list to stdout.
+      final output = '${result.stdout}\n${result.stderr}';
+      return output.trim().isEmpty ? null : output;
+    } on Exception {
+      return null;
+    }
+  }
+
   Future<int> run({
     required SnapshotType snapshotType,
     // TODO(chingjun): The [CpuArch] parameter is only used for iOS builds (to
@@ -138,19 +199,7 @@ class GenSnapshot {
     assert(snapshotType.platform != TargetPlatform.ios || cpuArch != null);
     final args = <String>[...additionalArgs];
 
-    // iOS and macOS have separate gen_snapshot binaries for each target
-    // architecture (iOS: armv7, arm64; macOS: x86_64, arm64). Select the right
-    // one for the target architecture in question.
-    Artifact genSnapshotArtifact;
-    if (snapshotType.platform.os case .ios || .macos) {
-      genSnapshotArtifact = cpuArch == CpuArch.arm64
-          ? Artifact.genSnapshotArm64
-          : Artifact.genSnapshotX64;
-    } else {
-      genSnapshotArtifact = Artifact.genSnapshot;
-    }
-
-    final String snapshotterPath = getSnapshotterPath(snapshotType, genSnapshotArtifact);
+    final String snapshotterPath = _snapshotterPathFor(snapshotType, cpuArch);
 
     return _processUtils.stream(<String>[
       snapshotterPath,
@@ -184,6 +233,32 @@ class AOTSnapshotter {
   final Platform _platform;
   final ProcessUtils _processUtils;
   final GenSnapshot _genSnapshot;
+
+  /// Shorebird: whether the snapshot-ordering flags in [flagNames] can be
+  /// passed to the gen_snapshot for [platform] and [buildMode]. Warns, once per
+  /// call (so once per ABI or architecture), if they were asked for
+  /// (SHOREBIRD_SNAPSHOT_ORDER) but this gen_snapshot does not list them, so
+  /// the build goes ahead without them.
+  bool supportsSnapshotOrder({
+    required TargetPlatform platform,
+    required BuildMode buildMode,
+    CpuArch? cpuArch,
+    required Iterable<String> flagNames,
+  }) {
+    final bool supported = _genSnapshot.knowsVmFlags(
+      snapshotType: SnapshotType(platform, buildMode),
+      cpuArch: cpuArch,
+      flagNames: flagNames,
+    );
+    if (!supported) {
+      _logger.printWarning(
+        '$kShorebirdSnapshotOrderEnv is set, but this gen_snapshot does not '
+        'support ${flagNames.map((String f) => '--$f').join(', ')}. Building '
+        'without snapshot ordering.',
+      );
+    }
+    return supported;
+  }
 
   /// Builds an architecture-specific ahead-of-time compiled snapshot of the specified script.
   Future<int> build({
@@ -224,6 +299,25 @@ class AOTSnapshotter {
       '--print_field_table_link_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.ft.link')}',
       '--print_dispatch_table_link_debug_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.dispatch_table.json')}',
       '--print_dispatch_table_link_info_to=${_fileSystem.path.join(outputDir.parent.path, 'App.dt.link')}',
+      // A patch built against this release lays its stack maps (App.sm.link)
+      // and its snapshot objects (App.ref.link) out in this release's order,
+      // so what it shares with the release stays byte-identical. iOS only:
+      // macOS patches aren't linked, and its per-arch builds would race on
+      // the one file.
+      // Off unless SHOREBIRD_SNAPSHOT_ORDER is set (see
+      // shorebirdSnapshotOrderEnabled), and then only if this gen_snapshot
+      // lists the flags.
+      if (platform == TargetPlatform.ios &&
+          shorebirdSnapshotOrderEnabled(_platform.environment) &&
+          supportsSnapshotOrder(
+            platform: platform,
+            buildMode: buildMode,
+            cpuArch: cpuArch,
+            flagNames: kShorebirdIosSnapshotOrderVmFlags,
+          )) ...<String>[
+        '--print_stack_map_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.sm.link')}',
+        '--print_ref_order_to=${_fileSystem.path.join(outputDir.parent.path, 'App.ref.link')}',
+      ],
     ];
 
     final genSnapshotArgs = <String>[
@@ -254,8 +348,8 @@ class AOTSnapshotter {
           shouldStrip = false;
           continue;
         }
-        // Stripping in gen_snapshot drops the DWARF before it reaches the
-        // assembly, leaving dsymutil nothing to build a dSYM from. The shipped
+        // Stripping in gen_snapshot drops the DWARF from the Mach-O it writes,
+        // leaving dsymutil nothing to build a dSYM from. The shipped
         // binary is still stripped, after the dSYM is extracted.
         if (option == '--strip' && targetingApplePlatform && shouldSplitDebugInfo) {
           _logger.printTrace(
@@ -340,9 +434,9 @@ class AOTSnapshotter {
       if (shouldSplitDebugInfo) ...<String>[
         '--dwarf-stack-traces',
         '--resolve-dwarf-paths',
-        // Alongside an assembly snapshot this writes an ELF with no build ID,
-        // which symbol servers skip (dartbug.com/43274). Apple takes the
-        // companion from dsymutil in _buildFramework instead.
+        // On Apple platforms this writes an ELF with no build ID, which symbol
+        // servers skip (dartbug.com/43274). Apple takes the companion from
+        // dsymutil after gen_snapshot instead.
         if (!targetingApplePlatform)
           '--save-debugging-info=${_fileSystem.path.join(splitDebugInfo!, debugFilename)}',
       ],

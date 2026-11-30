@@ -365,6 +365,7 @@ abstract class AotElfBase extends Target {
       logger: environment.logger,
       processManager: environment.processManager,
       artifacts: environment.artifacts,
+      platform: environment.platform,
     );
     final String outputPath = environment.buildDir.path;
     final String? buildModeEnvironment = environment.defines[kBuildMode];

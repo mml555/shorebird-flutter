@@ -1150,11 +1150,13 @@ abstract class FlutterCommand extends Command<void> {
     // Shorebird-specific: the shorebird CLI sets these environment variables
     // on `flutter build`. They are the only ones read here, and BuildInfo
     // passes them to `flutter assemble` as defines.
-    final String? shorebirdPublicKey = globals.platform.environment['SHOREBIRD_PUBLIC_KEY'];
-    final String? shorebirdReleaseVersion =
-        globals.platform.environment['SHOREBIRD_RELEASE_VERSION'];
+    final String? shorebirdPublicKey = _platform.environment['SHOREBIRD_PUBLIC_KEY'];
+    final String? shorebirdReleaseVersion = _platform.environment['SHOREBIRD_RELEASE_VERSION'];
+    final String? shorebirdAppId = _platform.environment['SHOREBIRD_APP_ID'];
+    final String? shorebirdReleaseSupplementDir =
+        _platform.environment['SHOREBIRD_RELEASE_SUPPLEMENT_DIR'];
     final int shorebirdDdMaxBytes =
-        int.tryParse(globals.platform.environment['SHOREBIRD_DD_MAX_BYTES'] ?? '') ?? 0;
+        int.tryParse(_platform.environment['SHOREBIRD_DD_MAX_BYTES'] ?? '') ?? 0;
 
     return BuildInfo(
       buildMode,
@@ -1177,6 +1179,10 @@ abstract class FlutterCommand extends Command<void> {
       shorebirdPublicKey: shorebirdPublicKey == '' ? null : shorebirdPublicKey,
       shorebirdReleaseVersion: shorebirdReleaseVersion == '' ? null : shorebirdReleaseVersion,
       shorebirdDdMaxBytes: shorebirdDdMaxBytes > 0 ? shorebirdDdMaxBytes : null,
+      shorebirdAppId: shorebirdAppId == '' ? null : shorebirdAppId,
+      shorebirdReleaseSupplementDir: shorebirdReleaseSupplementDir == ''
+          ? null
+          : shorebirdReleaseSupplementDir,
       packageConfigPath: packagesPath ?? packageConfigFile.path,
       codeSizeDirectory: codeSizeDirectory,
       androidGradleDaemon: androidGradleDaemon,

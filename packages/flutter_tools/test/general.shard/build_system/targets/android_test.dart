@@ -8,15 +8,49 @@ import 'package:flutter_tools/src/artifacts.dart';
 import 'package:flutter_tools/src/base/deferred_component.dart';
 import 'package:flutter_tools/src/base/file_system.dart';
 import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/base/platform.dart';
 import 'package:flutter_tools/src/build_info.dart';
 import 'package:flutter_tools/src/build_system/build_system.dart';
 import 'package:flutter_tools/src/build_system/depfile.dart';
 import 'package:flutter_tools/src/build_system/targets/android.dart';
+import 'package:flutter_tools/src/shorebird/shorebird_defines.dart';
 
 import '../../../src/common.dart';
 import '../../../src/context.dart';
 import '../../../src/fake_process_manager.dart';
 import '../../../src/package_config.dart';
+
+/// The flag every arm64 AndroidAot build passes to write its object order into
+/// the Shorebird supplement.
+String refOrderFlag(Environment environment) {
+  final FileSystem fileSystem = environment.fileSystem;
+  return '--print_ref_order_to=${fileSystem.path.join(environment.projectDir.path, 'build', 'android', 'shorebird', 'arm64-v8a', 'App.ref.link')}';
+}
+
+/// The probe AndroidAot runs before it passes the snapshot-ordering flags: what
+/// a gen_snapshot that lists [flags] prints for `--help --verbose`.
+FakeCommand genSnapshotFlagProbe(
+  Artifacts artifacts, {
+  List<String> flags = kShorebirdAndroidSnapshotOrderVmFlags,
+  int exitCode = 0,
+}) {
+  return FakeCommand(
+    command: <String>[
+      artifacts.getArtifactPath(
+        Artifact.genSnapshot,
+        platform: TargetPlatform.android_arm64,
+        mode: BuildMode.release,
+      ),
+      '--help',
+      '--verbose',
+    ],
+    exitCode: exitCode,
+    stdout: <String>[
+      'Flag settings:',
+      for (final String f in flags) '$f: (null) (a flag)',
+    ].join('\n'),
+  );
+}
 
 void main() {
   late FakeProcessManager processManager;
@@ -190,6 +224,246 @@ void main() {
     const androidAot = AndroidAot(TargetPlatform.android_arm64, BuildMode.release);
 
     await androidAot.build(environment);
+
+    expect(processManager, hasNoRemainingExpectations);
+  });
+
+  testWithoutContext(
+    'AndroidAot passes --print_ref_order_to when SHOREBIRD_SNAPSHOT_ORDER is set',
+    () async {
+      processManager = FakeProcessManager.empty();
+      final environment = Environment.test(
+        fileSystem.currentDirectory,
+        outputDir: fileSystem.directory('out')..createSync(),
+        defines: <String, String>{kBuildMode: 'release'},
+        artifacts: artifacts,
+        processManager: processManager,
+        fileSystem: fileSystem,
+        logger: logger,
+        platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
+      );
+      processManager.addCommand(genSnapshotFlagProbe(artifacts));
+      processManager.addCommand(
+        FakeCommand(
+          command: <String>[
+            artifacts.getArtifactPath(
+              Artifact.genSnapshot,
+              platform: TargetPlatform.android_arm64,
+              mode: BuildMode.release,
+            ),
+            '--deterministic',
+            refOrderFlag(environment),
+            '--snapshot_kind=app-aot-elf',
+            '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
+            environment.buildDir.childFile('app.dill').path,
+          ],
+        ),
+      );
+      environment.buildDir.createSync(recursive: true);
+      environment.buildDir.childFile('app.dill').createSync();
+      environment.buildDir.childFile('native_assets.json').createSync();
+      const androidAot = AndroidAot(TargetPlatform.android_arm64, BuildMode.release);
+
+      await androidAot.build(environment);
+
+      expect(processManager, hasNoRemainingExpectations);
+    },
+  );
+
+  for (final (String name, List<String> flags, int exitCode) in <(String, List<String>, int)>[
+    ('does not list --base_ref_order', <String>['print_ref_order_to'], 0),
+    ('lists no flags', <String>[], 0),
+    ('fails to run', <String>[], 1),
+  ]) {
+    testWithoutContext(
+      'AndroidAot builds without ordering flags when SHOREBIRD_SNAPSHOT_ORDER is set but gen_snapshot $name',
+      () async {
+        processManager = FakeProcessManager.empty();
+        final Directory supplement = fileSystem.directory('release_supplement');
+        supplement
+            .childDirectory('arm64-v8a')
+            .childFile('App.ref.link')
+            .createSync(recursive: true);
+        final environment = Environment.test(
+          fileSystem.currentDirectory,
+          outputDir: fileSystem.directory('out')..createSync(),
+          defines: <String, String>{
+            kBuildMode: 'release',
+            kShorebirdReleaseSupplementDir: supplement.path,
+          },
+          artifacts: artifacts,
+          processManager: processManager,
+          fileSystem: fileSystem,
+          logger: logger,
+          platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
+        );
+        processManager.addCommand(
+          genSnapshotFlagProbe(artifacts, flags: flags, exitCode: exitCode),
+        );
+        processManager.addCommand(
+          FakeCommand(
+            command: <String>[
+              artifacts.getArtifactPath(
+                Artifact.genSnapshot,
+                platform: TargetPlatform.android_arm64,
+                mode: BuildMode.release,
+              ),
+              '--deterministic',
+              '--snapshot_kind=app-aot-elf',
+              '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
+              environment.buildDir.childFile('app.dill').path,
+            ],
+          ),
+        );
+        environment.buildDir.createSync(recursive: true);
+        environment.buildDir.childFile('app.dill').createSync();
+
+        await const AndroidAot(TargetPlatform.android_arm64, BuildMode.release).build(environment);
+
+        expect(processManager, hasNoRemainingExpectations);
+        expect((logger as BufferLogger).warningText, contains('--print_ref_order_to'));
+        expect(
+          (logger as BufferLogger).warningText,
+          contains('Building without snapshot ordering'),
+        );
+      },
+    );
+  }
+
+  testWithoutContext(
+    'AndroidAot builds a patch in the release order from the release supplement',
+    () async {
+      processManager = FakeProcessManager.empty();
+      final Directory supplement = fileSystem.directory('release_supplement');
+      final File baseRefOrder = supplement.childDirectory('arm64-v8a').childFile('App.ref.link')
+        ..createSync(recursive: true);
+      final environment = Environment.test(
+        fileSystem.currentDirectory,
+        outputDir: fileSystem.directory('out')..createSync(),
+        defines: <String, String>{
+          kBuildMode: 'release',
+          kShorebirdReleaseSupplementDir: supplement.path,
+        },
+        artifacts: artifacts,
+        processManager: processManager,
+        fileSystem: fileSystem,
+        logger: logger,
+        platform: FakePlatform(environment: <String, String>{kShorebirdSnapshotOrderEnv: '1'}),
+      );
+      processManager.addCommand(genSnapshotFlagProbe(artifacts));
+      processManager.addCommand(
+        FakeCommand(
+          command: <String>[
+            artifacts.getArtifactPath(
+              Artifact.genSnapshot,
+              platform: TargetPlatform.android_arm64,
+              mode: BuildMode.release,
+            ),
+            '--deterministic',
+            refOrderFlag(environment),
+            '--base_ref_order=${baseRefOrder.path}',
+            '--snapshot_kind=app-aot-elf',
+            '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
+            environment.buildDir.childFile('app.dill').path,
+          ],
+        ),
+      );
+      environment.buildDir.createSync(recursive: true);
+      environment.buildDir.childFile('app.dill').createSync();
+
+      await const AndroidAot(TargetPlatform.android_arm64, BuildMode.release).build(environment);
+
+      expect(processManager, hasNoRemainingExpectations);
+      // The supplement file is an output, so a build that finds it deleted
+      // (the shorebird CLI clears the supplement before each release) reruns.
+      final String depfile = environment.buildDir
+          .childFile('flutter_android_aot_release_android-arm64.d')
+          .readAsStringSync();
+      // The base order is an input, so a new release's order reruns the build.
+      expect(depfile, contains(baseRefOrder.path));
+      expect(depfile, contains(refOrderFlag(environment).split('=').last));
+    },
+  );
+
+  testWithoutContext(
+    'AndroidAot builds a patch as before when the release supplement has no order',
+    () async {
+      processManager = FakeProcessManager.empty();
+      final Directory supplement = fileSystem.directory('release_supplement')..createSync();
+      final environment = Environment.test(
+        fileSystem.currentDirectory,
+        outputDir: fileSystem.directory('out')..createSync(),
+        defines: <String, String>{
+          kBuildMode: 'release',
+          kShorebirdReleaseSupplementDir: supplement.path,
+        },
+        artifacts: artifacts,
+        processManager: processManager,
+        fileSystem: fileSystem,
+        logger: logger,
+      );
+      processManager.addCommand(
+        FakeCommand(
+          command: <String>[
+            artifacts.getArtifactPath(
+              Artifact.genSnapshot,
+              platform: TargetPlatform.android_arm64,
+              mode: BuildMode.release,
+            ),
+            '--deterministic',
+            '--snapshot_kind=app-aot-elf',
+            '--elf=${environment.buildDir.childDirectory('arm64-v8a').childFile('app.so').path}',
+            environment.buildDir.childFile('app.dill').path,
+          ],
+        ),
+      );
+      environment.buildDir.createSync(recursive: true);
+      environment.buildDir.childFile('app.dill').createSync();
+
+      await const AndroidAot(TargetPlatform.android_arm64, BuildMode.release).build(environment);
+
+      expect(processManager, hasNoRemainingExpectations);
+    },
+  );
+
+  testWithoutContext('AndroidAot passes no object order flags for deferred components', () async {
+    processManager = FakeProcessManager.empty();
+    final Directory supplement = fileSystem.directory('release_supplement');
+    supplement.childDirectory('arm64-v8a').childFile('App.ref.link').createSync(recursive: true);
+    final environment = Environment.test(
+      fileSystem.currentDirectory,
+      outputDir: fileSystem.directory('out')..createSync(),
+      defines: <String, String>{
+        kBuildMode: 'release',
+        kDeferredComponents: 'true',
+        kShorebirdReleaseSupplementDir: supplement.path,
+      },
+      artifacts: artifacts,
+      processManager: processManager,
+      fileSystem: fileSystem,
+      logger: logger,
+    );
+    final Directory abiDir = environment.buildDir.childDirectory('arm64-v8a');
+    processManager.addCommand(
+      FakeCommand(
+        command: <String>[
+          artifacts.getArtifactPath(
+            Artifact.genSnapshot,
+            platform: TargetPlatform.android_arm64,
+            mode: BuildMode.release,
+          ),
+          '--deterministic',
+          '--loading_unit_manifest=${abiDir.childFile('manifest.json').path}',
+          '--snapshot_kind=app-aot-elf',
+          '--elf=${abiDir.childFile('app.so').path}',
+          environment.buildDir.childFile('app.dill').path,
+        ],
+      ),
+    );
+    environment.buildDir.createSync(recursive: true);
+    environment.buildDir.childFile('app.dill').createSync();
+
+    await const AndroidAot(TargetPlatform.android_arm64, BuildMode.release).build(environment);
 
     expect(processManager, hasNoRemainingExpectations);
   });

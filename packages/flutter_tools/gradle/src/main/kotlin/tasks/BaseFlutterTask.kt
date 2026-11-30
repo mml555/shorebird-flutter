@@ -128,6 +128,17 @@ open class BaseFlutterTask : DefaultTask() {
     @Input
     var shorebirdReleaseVersion: String? = null
 
+    // Shorebird-specific: the app ID of an add-to-app module's Shorebird
+    // flavor, passed to flutter assemble as a define.
+    @Optional
+    @Input
+    var shorebirdAppId: String? = null
+    // Shorebird-specific: the release supplement an Android patch is built
+    // against, passed to flutter assemble as a define.
+    @Optional
+    @Input
+    var shorebirdReleaseSupplementDir: String? = null
+
     @Optional
     @Input
     var shorebirdDdMaxBytes: String? = null

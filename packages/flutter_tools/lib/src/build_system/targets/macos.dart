@@ -298,6 +298,7 @@ class CompileMacOSFramework extends Target {
       xcode: globals.xcode,
       artifacts: environment.artifacts,
       processManager: environment.processManager,
+      platform: environment.platform,
     );
 
     final pending = <Future<int>>[];

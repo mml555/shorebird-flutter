@@ -146,6 +146,12 @@ object BaseFlutterTaskHelper {
             baseFlutterTask.shorebirdDdMaxBytes?.let {
                 args("-dShorebirdDdMaxBytes=$it")
             }
+            baseFlutterTask.shorebirdAppId?.let {
+                args("-dShorebirdAppId=$it")
+            }
+            baseFlutterTask.shorebirdReleaseSupplementDir?.let {
+                args("-dShorebirdReleaseSupplementDir=$it")
+            }
             baseFlutterTask.flavor?.let {
                 args("-dFlavor=$it")
             }
