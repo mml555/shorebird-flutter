@@ -553,7 +553,6 @@ TEST(ApplyPatchToSettings, LeavesANonContainerToThePlatformPath) {
 }
 #endif  // SHOREBIRD_ROUTE_B
 
-
 TEST_F(ConfigureShorebirdTest,
        RunConfigurationPrependsShorebirdAssetResolverAheadOfReleaseBundle) {
   fml::ScopedTemporaryDirectory temp_dir;

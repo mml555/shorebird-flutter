@@ -100,8 +100,9 @@ TEST_F(UpdaterTest, MockUpdaterCallLogRecordsSequence) {
 }
 
 TEST_F(UpdaterTest, MockUpdaterTracksNextBootPatchAssetsDirSeparately) {
-  // Initialised, so under Route B the assets-dir call's preparation is cached
-  // and shows in the log once, after the path call.
+  // Initialised (the log starts with Init), so under Route B the assets-dir
+  // call prepares the boot first, and that shows in the log after the path
+  // call.
   Updater::Instance().Init(AppConfig());
   mock_->set_next_boot_patch_path("/patches/1/dlc.vmcode");
   mock_->set_next_boot_patch_assets_dir("/patches/1/assets");
@@ -111,14 +112,15 @@ TEST_F(UpdaterTest, MockUpdaterTracksNextBootPatchAssetsDirSeparately) {
 
   const auto& log = mock_->call_log();
 #if SHOREBIRD_ROUTE_B
-  ASSERT_EQ(log.size(), 3u);
-  EXPECT_EQ(log[1], "PrepareNextBootPatch");
-  EXPECT_EQ(log[2], "NextBootPatchAssetsDir");
+  ASSERT_EQ(log.size(), 4u);
+  EXPECT_EQ(log[2], "PrepareNextBootPatch");
+  EXPECT_EQ(log[3], "NextBootPatchAssetsDir");
 #else
-  ASSERT_EQ(log.size(), 2u);
-  EXPECT_EQ(log[1], "NextBootPatchAssetsDir");
+  ASSERT_EQ(log.size(), 3u);
+  EXPECT_EQ(log[2], "NextBootPatchAssetsDir");
 #endif
-  EXPECT_EQ(log[0], "NextBootPatchPath");
+  EXPECT_EQ(log[0], "Init");
+  EXPECT_EQ(log[1], "NextBootPatchPath");
 
   mock_->Reset();
   EXPECT_EQ(Updater::Instance().NextBootPatchPath(), "");
@@ -456,9 +458,10 @@ TEST_F(UpdaterTest, NextBootPatchAssetsDirPreparesTheBootFirst) {
   EXPECT_EQ(Updater::Instance().NextBootPatchAssetsDir(), "/patches/1/assets");
   EXPECT_EQ(mock_->prepare_count(), 1);
   const auto& log = mock_->call_log();
-  ASSERT_EQ(log.size(), 2u);
-  EXPECT_EQ(log[0], "PrepareNextBootPatch");
-  EXPECT_EQ(log[1], "NextBootPatchAssetsDir");
+  ASSERT_EQ(log.size(), 3u);
+  EXPECT_EQ(log[0], "Init");
+  EXPECT_EQ(log[1], "PrepareNextBootPatch");
+  EXPECT_EQ(log[2], "NextBootPatchAssetsDir");
 
   Updater::Instance().NextBootPatchAssetsDir();
   Updater::Instance().PrepareNextBootPatch();
