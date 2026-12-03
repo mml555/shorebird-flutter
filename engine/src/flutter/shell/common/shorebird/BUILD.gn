@@ -253,10 +253,11 @@ source_set("shorebird") {
     "shorebird.h",
   ]
 
+  public_deps = [ ":updater" ]
+
   deps = [
     ":route_b_patch",
     ":snapshots_data_handle",
-    ":updater",
     "//flutter/fml",
     "//flutter/runtime",
     "//flutter/runtime:libdart",
@@ -337,7 +338,9 @@ if (enable_unittests) {
       ":shorebird_fixtures",
       ":snapshots_data_handle",
       ":updater",
+      "//flutter/assets",
       "//flutter/runtime",
+      "//flutter/shell/common",
       "//flutter/testing",
       "//flutter/testing:fixture_test",
     ]

@@ -18,10 +18,10 @@ vars = {
   # which is private; selfhost/dart-3.14 in mml555/dart-sdk-shorebird-lineage is
   # public. Upstream's 3.50 engine calls APIs only upstream's fork has, which
   # this branch reverts or gates: see the selfhost rebase report (rebase_on_upstream.md) for the list.
-  "dart_sdk_revision": "f4d110d28f2515468b6d0a3fa9bc0eeb9c48edc8",
+  "dart_sdk_revision": "07733a14036c1fbafbef5efb7f97c8c128b5b6bc",
   "dart_sdk_git": "https://github.com/mml555/dart-sdk-shorebird-lineage.git",
   "updater_git": "https://github.com/mml555/shorebird-updater-mirror.git",
-  "updater_rev": "64a458f034c86bca2eff6541a19d73781728b18f",
+  "updater_rev": "ae2b78b30f1d98ce28bca9099cc15076e147c9f9",
   'dart_ai_rev': '9c96bfe5f091c9451eff5b59c9bffeb2e806b875',
   'skia_revision': '0e5d8d1be81b22f5529a41cf4810dd89b63527ba',
 

@@ -181,6 +181,16 @@ class Updater {
   /// @return Path to the patch to boot, or empty string for the base release.
   std::string PrepareNextBootPatch();
 
+  /// Get the path to the patched assets directory for the patch that will boot
+  /// on next run.
+  ///
+  /// Under Route B this prepares the boot first (a no-op once any engine in the
+  /// process has), because the updater answers from the prepared patch only
+  /// after `shorebird_prepare_next_boot_patch` has run. Asked earlier it reads
+  /// the on-disk pointer, which can name a patch Route B does not boot.
+  /// @return Path to patched assets directory, or empty string if none
+  std::string NextBootPatchAssetsDir();
+
   // Boot lifecycle methods. The reports themselves run at most once per
   // process, and later calls are silently ignored. `ReportLaunchSuccess`
   // still attempts the update-thread start on every call, which carries its
@@ -243,6 +253,7 @@ class Updater {
   // Subclass hooks — called by the public guarded methods above.
   virtual bool DoInit(const AppConfig& config) = 0;
   virtual std::string DoPrepareNextBootPatch() = 0;
+  virtual std::string DoNextBootPatchAssetsDir() = 0;
   virtual void DoReportLaunchStart() = 0;
   virtual void DoReportLaunchSuccess() = 0;
   virtual void DoReportLaunchFailure() = 0;
@@ -295,6 +306,7 @@ class NoOpUpdater : public Updater {
   void ValidateNextBootPatch() override {}
   std::string NextBootPatchPath() override { return ""; }
   std::string DoPrepareNextBootPatch() override { return ""; }
+  std::string DoNextBootPatchAssetsDir() override { return ""; }
   void DoReportLaunchStart() override {}
   void DoReportLaunchSuccess() override {}
   void DoReportLaunchFailure() override {}
@@ -316,6 +328,7 @@ class RealUpdater : public Updater {
   void ValidateNextBootPatch() override;
   std::string NextBootPatchPath() override;
   std::string DoPrepareNextBootPatch() override;
+  std::string DoNextBootPatchAssetsDir() override;
   void DoReportLaunchStart() override;
   void DoReportLaunchSuccess() override;
   void DoReportLaunchFailure() override;
@@ -338,6 +351,7 @@ class MockUpdater : public Updater {
   void ValidateNextBootPatch() override;
   std::string NextBootPatchPath() override;
   std::string DoPrepareNextBootPatch() override;
+  std::string DoNextBootPatchAssetsDir() override;
   void DoReportLaunchStart() override;
   void DoReportLaunchSuccess() override;
   void DoReportLaunchFailure() override;
@@ -371,6 +385,9 @@ class MockUpdater : public Updater {
   void set_next_boot_patch_path(const std::string& path) {
     next_boot_patch_path_ = path;
   }
+  void set_next_boot_patch_assets_dir(const std::string& dir) {
+    next_boot_patch_assets_dir_ = dir;
+  }
 
   // Reset all counters and logs
   void Reset();
@@ -388,6 +405,7 @@ class MockUpdater : public Updater {
   bool init_result_ = true;
   bool should_auto_update_ = false;
   std::string next_boot_patch_path_;
+  std::string next_boot_patch_assets_dir_;
   std::string last_release_version_;
   std::string last_yaml_config_;
   AppConfig last_config_;
