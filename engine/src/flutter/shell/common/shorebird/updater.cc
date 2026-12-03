@@ -99,6 +99,15 @@ std::string Updater::PrepareNextBootPatch() {
   return prepared_path_;
 }
 
+std::string Updater::NextBootPatchAssetsDir() {
+#if SHOREBIRD_ROUTE_B
+  // Idempotent: returns the first call's answer once prepared. Not cached
+  // before Init, so an uninitialised updater is not pinned to the base release.
+  PrepareNextBootPatch();
+#endif
+  return DoNextBootPatchAssetsDir();
+}
+
 void Updater::ReportLaunchStart() {
   // Guard: only the first engine in a process should promote next_boot →
   // current_boot in the Rust updater. See class-level comment for rationale.
@@ -296,7 +305,7 @@ std::string RealUpdater::DoPrepareNextBootPatch() {
   return path;
 }
 
-std::string RealUpdater::NextBootPatchAssetsDir() {
+std::string RealUpdater::DoNextBootPatchAssetsDir() {
   char* c_path = shorebird_next_boot_patch_assets_dir();
   if (c_path == nullptr) {
     return "";
@@ -366,7 +375,7 @@ std::string MockUpdater::DoPrepareNextBootPatch() {
   return next_boot_patch_path_;
 }
 
-std::string MockUpdater::NextBootPatchAssetsDir() {
+std::string MockUpdater::DoNextBootPatchAssetsDir() {
   call_log_.push_back("NextBootPatchAssetsDir");
   return next_boot_patch_assets_dir_;
 }

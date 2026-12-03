@@ -100,6 +100,9 @@ TEST_F(UpdaterTest, MockUpdaterCallLogRecordsSequence) {
 }
 
 TEST_F(UpdaterTest, MockUpdaterTracksNextBootPatchAssetsDirSeparately) {
+  // Initialised, so under Route B the assets-dir call's preparation is cached
+  // and shows in the log once, after the path call.
+  Updater::Instance().Init(AppConfig());
   mock_->set_next_boot_patch_path("/patches/1/dlc.vmcode");
   mock_->set_next_boot_patch_assets_dir("/patches/1/assets");
 
@@ -107,9 +110,15 @@ TEST_F(UpdaterTest, MockUpdaterTracksNextBootPatchAssetsDirSeparately) {
   EXPECT_EQ(Updater::Instance().NextBootPatchAssetsDir(), "/patches/1/assets");
 
   const auto& log = mock_->call_log();
+#if SHOREBIRD_ROUTE_B
+  ASSERT_EQ(log.size(), 3u);
+  EXPECT_EQ(log[1], "PrepareNextBootPatch");
+  EXPECT_EQ(log[2], "NextBootPatchAssetsDir");
+#else
   ASSERT_EQ(log.size(), 2u);
-  EXPECT_EQ(log[0], "NextBootPatchPath");
   EXPECT_EQ(log[1], "NextBootPatchAssetsDir");
+#endif
+  EXPECT_EQ(log[0], "NextBootPatchPath");
 
   mock_->Reset();
   EXPECT_EQ(Updater::Instance().NextBootPatchPath(), "");
@@ -435,6 +444,27 @@ TEST_F(UpdaterTest, ResetLaunchStateForgetsInit) {
 
   EXPECT_EQ(mock_->start_update_thread_count(), 0);
 }
+
+#if SHOREBIRD_ROUTE_B
+// The updater answers the assets dir from the prepared patch only once
+// preparation has run, so asking first must prepare first (once).
+TEST_F(UpdaterTest, NextBootPatchAssetsDirPreparesTheBootFirst) {
+  Updater::Instance().Init(AppConfig());
+  mock_->set_next_boot_patch_assets_dir("/patches/1/assets");
+  EXPECT_EQ(mock_->prepare_count(), 0);
+
+  EXPECT_EQ(Updater::Instance().NextBootPatchAssetsDir(), "/patches/1/assets");
+  EXPECT_EQ(mock_->prepare_count(), 1);
+  const auto& log = mock_->call_log();
+  ASSERT_EQ(log.size(), 2u);
+  EXPECT_EQ(log[0], "PrepareNextBootPatch");
+  EXPECT_EQ(log[1], "NextBootPatchAssetsDir");
+
+  Updater::Instance().NextBootPatchAssetsDir();
+  Updater::Instance().PrepareNextBootPatch();
+  EXPECT_EQ(mock_->prepare_count(), 1);
+}
+#endif  // SHOREBIRD_ROUTE_B
 
 // Route B's boot preparation reaches the updater once per process...
 TEST_F(UpdaterTest, PrepareNextBootPatchOnlyPreparesOnce) {

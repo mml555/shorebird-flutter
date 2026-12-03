@@ -183,8 +183,13 @@ class Updater {
 
   /// Get the path to the patched assets directory for the patch that will boot
   /// on next run.
+  ///
+  /// Under Route B this prepares the boot first (a no-op once any engine in the
+  /// process has), because the updater answers from the prepared patch only
+  /// after `shorebird_prepare_next_boot_patch` has run. Asked earlier it reads
+  /// the on-disk pointer, which can name a patch Route B does not boot.
   /// @return Path to patched assets directory, or empty string if none
-  virtual std::string NextBootPatchAssetsDir() = 0;
+  std::string NextBootPatchAssetsDir();
 
   // Boot lifecycle methods. The reports themselves run at most once per
   // process, and later calls are silently ignored. `ReportLaunchSuccess`
@@ -248,6 +253,7 @@ class Updater {
   // Subclass hooks — called by the public guarded methods above.
   virtual bool DoInit(const AppConfig& config) = 0;
   virtual std::string DoPrepareNextBootPatch() = 0;
+  virtual std::string DoNextBootPatchAssetsDir() = 0;
   virtual void DoReportLaunchStart() = 0;
   virtual void DoReportLaunchSuccess() = 0;
   virtual void DoReportLaunchFailure() = 0;
@@ -300,7 +306,7 @@ class NoOpUpdater : public Updater {
   void ValidateNextBootPatch() override {}
   std::string NextBootPatchPath() override { return ""; }
   std::string DoPrepareNextBootPatch() override { return ""; }
-  std::string NextBootPatchAssetsDir() override { return ""; }
+  std::string DoNextBootPatchAssetsDir() override { return ""; }
   void DoReportLaunchStart() override {}
   void DoReportLaunchSuccess() override {}
   void DoReportLaunchFailure() override {}
@@ -322,7 +328,7 @@ class RealUpdater : public Updater {
   void ValidateNextBootPatch() override;
   std::string NextBootPatchPath() override;
   std::string DoPrepareNextBootPatch() override;
-  std::string NextBootPatchAssetsDir() override;
+  std::string DoNextBootPatchAssetsDir() override;
   void DoReportLaunchStart() override;
   void DoReportLaunchSuccess() override;
   void DoReportLaunchFailure() override;
@@ -345,7 +351,7 @@ class MockUpdater : public Updater {
   void ValidateNextBootPatch() override;
   std::string NextBootPatchPath() override;
   std::string DoPrepareNextBootPatch() override;
-  std::string NextBootPatchAssetsDir() override;
+  std::string DoNextBootPatchAssetsDir() override;
   void DoReportLaunchStart() override;
   void DoReportLaunchSuccess() override;
   void DoReportLaunchFailure() override;
