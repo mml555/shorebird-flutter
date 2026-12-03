@@ -33,6 +33,8 @@ _shorebird_prepare_next_boot_patch
 # directly. Nothing looks them up at runtime, and Android hides them already.
 _Dart_RouteBActivatePatchTraced
 _Dart_RouteBDeactivatePatch
+_shorebird_is_crash_reporting_enabled
+_shorebird_report_crash
 #
 # Rust mangled symbols, v0 mangling (_R...) and legacy mangling
 # (_ZN...17h<16 hex digits>E), depending on the Rust toolchain.
