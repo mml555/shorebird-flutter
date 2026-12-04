@@ -325,18 +325,22 @@ void sendSemanticsUpdate() {
 @pragma('vm:external-name', 'SemanticsUpdate')
 external void _semanticsUpdate(SemanticsUpdate update);
 
-@pragma('vm:never-inline')
-int _throwDeep(int depth) {
-  if (depth <= 1) {
-    throw StateError('dart_crash');
+String _buildVirtTrace(int count) {
+  final buffer = StringBuffer();
+  for (var i = 0; i < count; i++) {
+    final index = i.toString().padLeft(2, '0');
+    final hex = (0x1000 + i).toRadixString(16).padLeft(16, '0');
+    buffer.writeln(
+      '    #$index abs 0000007f00001000 virt $hex _kDartIsolateSnapshotInstructions+0x$i',
+    );
   }
-  return 1 + _throwDeep(depth - 1);
+  return buffer.toString();
 }
 
 @pragma('vm:entry-point')
-void shorebirdThrowDeepStackTrace() {
+void shorebirdThrowVirtStackTrace() {
   Timer.run(() {
-    _throwDeep(20);
+    Error.throwWithStackTrace(StateError('dart_crash'), StackTrace.fromString(_buildVirtTrace(18)));
   });
 }
 
@@ -344,7 +348,10 @@ void shorebirdThrowDeepStackTrace() {
 void shorebirdThrowAssetError() {
   PlatformDispatcher.instance.sendPlatformMessage('flutter/assets', null, (ByteData? data) {
     if (data == null) {
-      throw Exception('Unable to load asset: missing.png');
+      Error.throwWithStackTrace(
+        Exception('Unable to load asset: missing.png'),
+        StackTrace.fromString(_buildVirtTrace(2)),
+      );
     }
   });
 }
@@ -352,7 +359,10 @@ void shorebirdThrowAssetError() {
 @pragma('vm:entry-point')
 void shorebirdThrowPluginError() {
   PlatformDispatcher.instance.sendPlatformMessage('plugins.flutter.io/test', null, (ByteData? _) {
-    throw Exception('MissingPluginException');
+    Error.throwWithStackTrace(
+      Exception('MissingPluginException'),
+      StackTrace.fromString(_buildVirtTrace(2)),
+    );
   });
 }
 
@@ -363,6 +373,6 @@ void shorebirdThrowWithOnErrorHandled() {
     return true;
   };
   Timer.run(() {
-    throw StateError('coexist');
+    Error.throwWithStackTrace(StateError('coexist'), StackTrace.fromString(_buildVirtTrace(1)));
   });
 }
