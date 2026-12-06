@@ -81,6 +81,7 @@ Map<String, dynamic> compileShorebirdYaml(
   // stable), but this compile step dropped it, so the key could never reach the
   // device even once shorebird_cli's parser accepted it.
   copyIfSet('channel');
+  copyIfSet('crash_reporting');
   if (publicKey != null) {
     compiled['patch_public_key'] = publicKey;
   }
