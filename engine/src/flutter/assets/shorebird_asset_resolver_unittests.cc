@@ -191,8 +191,8 @@ TEST_F(ShorebirdAssetResolverTest, RejectsNonCanonicalManifestPaths) {
   for (const char* escaped_key :
        {"", ".", "..", "/etc/passwd", "assets/", "./assets/a.txt",
         "./shorebird.yaml", "assets/./a.txt", "../escape",
-        "assets/../../escape", "assets//a.txt", R"(assets\\a.txt)",
-        "C:/escape", "C:escape", R"(assets/good.txt\u0000evil)"}) {
+        "assets/../../escape", "assets//a.txt", R"(assets\\a.txt)", "C:/escape",
+        "C:escape", R"(assets/good.txt\u0000evil)"}) {
     WriteManifest(
         R"({"version":1,"assets":{"assets/good.txt":{"hash":"a","size":1},")" +
         std::string(escaped_key) + R"(":{"hash":"b","size":1}}})");
