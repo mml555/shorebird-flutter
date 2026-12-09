@@ -20,8 +20,8 @@ vars = {
   # this branch reverts or gates: see the selfhost rebase report (rebase_on_upstream.md) for the list.
   "dart_sdk_revision": "07733a14036c1fbafbef5efb7f97c8c128b5b6bc",
   "dart_sdk_git": "https://github.com/mml555/dart-sdk-shorebird-lineage.git",
-  "updater_git": "https://github.com/mml555/shorebird-updater-mirror.git",
-  "updater_rev": "bbe1111c9febfb7cf2724089da30f4402d0ba0bc",
+  "updater_git": "https://github.com/mml555/updater.git",
+  "updater_rev": "d19ecdf6f01967767f279c0f57bfc60364d8b907",
   'dart_ai_rev': '9c96bfe5f091c9451eff5b59c9bffeb2e806b875',
   'skia_revision': '0e5d8d1be81b22f5529a41cf4810dd89b63527ba',
 
