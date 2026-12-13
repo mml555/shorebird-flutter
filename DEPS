@@ -21,7 +21,7 @@ vars = {
   "dart_sdk_revision": "52375874b0e4074147b0bdf08f499f2cb5ec51bd",
   "dart_sdk_git": "https://github.com/mml555/dart-sdk-shorebird-lineage.git",
   "updater_git": "https://github.com/mml555/updater.git",
-  "updater_rev": "d19ecdf6f01967767f279c0f57bfc60364d8b907",
+  "updater_rev": "bfb0b2bb783648a07cf8ee7612686c447e7f00d4",
   'dart_ai_rev': '9c96bfe5f091c9451eff5b59c9bffeb2e806b875',
   'skia_revision': '0e5d8d1be81b22f5529a41cf4810dd89b63527ba',
 
